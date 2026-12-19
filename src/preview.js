@@ -35,12 +35,15 @@ function keyLabel(k,cfg,w,h) {
 export function preview({select,place,position:pick,model}) {
   let g,cfg,selected,transform,tool='select',drag,points=[],zoom=1,dx=0,dy=0;
   const show={grid:true,dims:true,labels:false};
-  let warningFadeTimer,warningHideTimer;
+  let warningFadeTimer,warningHideTimer,warningKey='';
   function renderWarnings() {
     const box=$('#warnings');
     const notice=g.warnings.find(warning=>warning.startsWith('板边薄壁已消除 '));
     const persistent=g.warnings.filter(warning=>!warning.startsWith('板边薄壁已消除 '));
     const visible=persistent[0]??notice;
+    const key=`${persistent.join('\n')}\0${notice??''}`;
+    if(key===warningKey)return;
+    warningKey=key;
     clearTimeout(warningFadeTimer);
     clearTimeout(warningHideTimer);
     box.classList.remove('fading');

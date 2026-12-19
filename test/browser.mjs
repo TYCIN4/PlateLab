@@ -245,10 +245,8 @@ try {
   await loc('[data-cfg=areaEdgeWall]').fill('1.2');
   await loc('[data-cfg=areaEdgeWall]').blur();
   const edgeInfo=loc('#areaEdgeInfo');
-  assert.match(await edgeInfo.textContent(),/未检测到自定义槽与板边之间的薄壁/);
-  await p.waitForFunction(()=>document.querySelector('#areaEdgeInfo')?.classList.contains('fading'),null,{timeout:5000});
-  assert.match(await edgeInfo.evaluate(el=>getComputedStyle(el).transitionDuration),/0\.55s/);
-  await p.waitForFunction(()=>document.querySelector('#areaEdgeInfo')?.hidden,null,{timeout:6000});
+  assert.equal(await edgeInfo.textContent(),'');
+  assert.ok(await edgeInfo.isHidden());
   await click('[data-toggle=areaEdgeMerge]');
   const background=()=>loc('#stage').evaluate(el=>getComputedStyle(el).backgroundColor);
   const checkSlotStyle=async light=>{
@@ -1093,9 +1091,15 @@ try {
   const canvasNotice=edgePage.locator('#warnings');
   await canvasNotice.waitFor({state:'visible'});
   assert.match(await canvasNotice.textContent(),/板边薄壁已消除 1 处/);
+  assert.match(await edgePage.locator('#areaEdgeInfo').textContent(),/已消除 1 处薄壁/);
   assert.match(await canvasNotice.evaluate(element=>getComputedStyle(element).transitionDuration),/0\.55s/);
   await edgePage.waitForFunction(()=>document.querySelector('#warnings')?.classList.contains('fading'),null,{timeout:5000});
   await edgePage.waitForFunction(()=>document.querySelector('#warnings')?.hidden,null,{timeout:6000});
+  await edgePage.waitForFunction(()=>document.querySelector('#areaEdgeInfo')?.hidden,null,{timeout:1000});
+  await edgePage.locator('.cut.custom').first().click({force:true});
+  await edgePage.waitForTimeout(120);
+  assert.ok(await canvasNotice.isHidden());
+  assert.ok(await edgePage.locator('#areaEdgeInfo').isHidden());
   assert.deepEqual(edgeErrors,[]);
   await edgePage.close();
 

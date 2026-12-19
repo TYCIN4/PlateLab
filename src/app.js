@@ -23,6 +23,7 @@ const presetPrefix='PlateLab-preset:', userPresets=new Map();
 const fresh=(raw=sample)=>({version:7,raw,cfg:{...defaults},edits:{},layer:'plate',
   areas:Object.fromEntries(Object.keys(layers).map(name=>[name,[]]))});
 let doc=fresh(), keys=[], selected=null, g, valid=true, toastTimer, areaEdgeFadeTimer, areaEdgeHideTimer;
+let areaEdgeNoticeKey='', areaEdgeNoticeAt=0;
 let githubAuth=readGitHubAuth(), githubSyncing=false, githubSyncAgain=false, githubSyncTimer;
 // null detects built-in Raw, '' pins the custom draft, and a saved ID pins a named preset.
 let sourceId=null, customDraft;
@@ -264,21 +265,47 @@ function renderMergeInfo() {
   const areaEdge=$('#areaEdgeInfo');
   if(areaEdge){
     const {opened=0,blocked=0}=g.areaEdgeStats??{};
+    const notice=opened||blocked?
+      `已消除 ${opened} 处薄壁${blocked?` · ${blocked} 处圆弧空间不足`:''} · 壁厚 ${f(doc.cfg.areaEdgeWall)} mm · 相切弧 R${f(doc.cfg.areaEdgeR)} mm`:'';
+    clearTimeout(areaEdgeFadeTimer);
+    clearTimeout(areaEdgeHideTimer);
+    if(!notice){
+      areaEdgeNoticeKey='';
+      areaEdge.hidden=true;
+      areaEdge.textContent='';
+      areaEdge.classList.remove('fading','error');
+      return;
+    }
+    const now=performance.now();
+    if(notice!==areaEdgeNoticeKey){
+      areaEdgeNoticeKey=notice;
+      areaEdgeNoticeAt=now;
+    }
+    const elapsed=now-areaEdgeNoticeAt;
     areaEdge.classList.toggle('error',blocked>0);
-    areaEdge.textContent=opened||blocked?
-      `已消除 ${opened} 处薄壁${blocked?` · ${blocked} 处圆弧空间不足`:''} · 壁厚 ${f(doc.cfg.areaEdgeWall)} mm · 相切弧 R${f(doc.cfg.areaEdgeR)} mm`:
-      '未检测到自定义槽与板边之间的薄壁';
-clearTimeout(areaEdgeFadeTimer);
-clearTimeout(areaEdgeHideTimer);
-areaEdge.hidden=false;
-areaEdge.classList.remove('fading');
-areaEdgeFadeTimer=setTimeout(()=>{
-areaEdge.classList.add('fading');
-areaEdgeHideTimer=setTimeout(()=>{
-areaEdge.hidden=true;
-areaEdge.classList.remove('fading');
-},560);
-},2400);
+    areaEdge.textContent=notice;
+    if(elapsed>=2960){
+      areaEdge.hidden=true;
+      areaEdge.classList.remove('fading');
+      return;
+    }
+    areaEdge.hidden=false;
+    if(elapsed>=2400){
+      areaEdge.classList.add('fading');
+      areaEdgeHideTimer=setTimeout(()=>{
+        areaEdge.hidden=true;
+        areaEdge.classList.remove('fading');
+      },2960-elapsed);
+    }else{
+      areaEdge.classList.remove('fading');
+      areaEdgeFadeTimer=setTimeout(()=>{
+        areaEdge.classList.add('fading');
+        areaEdgeHideTimer=setTimeout(()=>{
+          areaEdge.hidden=true;
+          areaEdge.classList.remove('fading');
+        },560);
+      },2400-elapsed);
+    }
   }
 }
 function renderPanel() {
