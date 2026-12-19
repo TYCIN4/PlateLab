@@ -74,7 +74,7 @@ export const options={
 };
 const profilePitch={dwg:23.8,gateron:23.8,cherry2000:23.876,cherry2006:23.8,ttc35:23.8,ttc40:23.8,kailh:23.8};
 const profileNotes={
-  dwg:'参考原始 DWG，连通槽宽 4.6 mm',
+  dwg:'外形接近 Cherry MX 2006 公制版，连通槽宽 4.6 mm',
   gateron:'佳达隆 KS-51 钢板卫星轴，连通槽宽按图比例估算为 5.2 mm',
   cherry2000:'Cherry MX 2000 英制开孔，2U 中心距自动设为 23.876 mm；关键直边与对比图.dxf一致',
   cherry2006:'Cherry MX 2006 公制开孔，2U 中心距自动设为 23.8 mm',
@@ -178,7 +178,8 @@ export function controls(c,layer,closed,g) {
         numberRow(c,'slotWeb','最小留筋','自动计算时，槽边与孔、相邻槽和板框之间保留的材料宽度')+
         '<output id="slotInfo" aria-live="polite"></output>':'')+powerFields,closed);
     settings+=section('stabs','stab','卫星轴',
-      row('开孔版本',select('stabProfile',c.stabProfile,options.stabProfile,'卫星轴开孔版本'))+
+      row('开孔版本',select('stabProfile',c.stabProfile,options.stabProfile,'卫星轴开孔版本'),
+        profileNotes[c.stabProfile]??profileNotes.gateron)+
       `<p class="profile-note">${profileNotes[c.stabProfile]??profileNotes.gateron}</p>`+
       row('横向大键',dir('flip',c.flip),'横向卫星轴凸口方向')+
       row('竖向大键',dir('verticalFlip',c.verticalFlip,true),'竖向卫星轴凸口方向')+
