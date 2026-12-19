@@ -804,7 +804,7 @@ function openExport() {
   const drawings=Object.keys(layers).map(layer=>drawing(layout,doc.cfg,layer,doc.areas[layer]));
   const values={scope:'one',format:'dxf'};
   let plan;
-  dialog('导出图纸','图纸范围'+choice('scope',{one:layers[doc.layer],all:icon('zip')+'全部五层'})+
+  dialog('导出图纸','图纸范围'+choice('scope',{one:layers[doc.layer],all:icon('zip')+'全部图层'})+
     '文件格式'+choice('format',{dxf:'DXF',dwg:'DWG',svg:'SVG',png:'PNG',both:'DXF + SVG',all:'全部格式'})+
     `<div class="row resolution" hidden><label for="dpi">PNG 分辨率</label><div class="select">
       <select id="dpi"><option value="150">150 DPI</option><option value="300" selected>300 DPI</option><option value="600">600 DPI</option></select>${icon('down')}</div></div>
@@ -828,8 +828,9 @@ function openExport() {
     $('.resolution').hidden=!png;
     const size=png?'  ·  '+pixelSize(g,Number($('#dpi').value)).join(' × ')+' px':'';
     const count=plan.ext==='zip'?`  ·  ${plan.entries.length} 个文件`:'';
+    const bounds=g.bounds??{l:0,t:0,r:g.w,b:g.h};
     $('.file-info').textContent=`${plan.filename}${count}\n`+
-      `${f(g.w)} × ${f(g.h)} mm${size}\n`+
+      `${f(bounds.r-bounds.l)} × ${f(bounds.b-bounds.t)} mm${size}\n`+
       `${options.origin[doc.cfg.origin]}  ·  X ${f(g.origin[0])}  Y ${f(g.origin[1])} mm`;
     const cad=plan.formats.filter(type=>type==='dwg'||type==='dxf');
     $('#description').textContent=(cad.length?`${cad.join('、').toUpperCase()}：X 向右，Y 向上。`:'')+

@@ -5,7 +5,7 @@ import { template,keyboardRows } from '../src/keyboard.js';
 import { defaults,arrange,drawing,f,layers,modelLayers,transform } from '../src/geometry.js';
 import { options,setValue } from '../src/controls.js';
 import { polygon } from '../src/contour.js';
-import { dxf,dwg,svg } from '../src/export.js';
+import { dxf,dwg,svg,pixelSize } from '../src/export.js';
 import { step } from '../src/step.js';
 import { modelShapes,modelGeometry } from '../src/model.js';
 import { readDwg } from 'nasjidwg';
@@ -39,7 +39,8 @@ test('3D meshes use through-cuts, independent pads and clipped custom holes',()=
     assert.equal(mesh.parameters.shapes[0].holes.length,g.cuts.length);
     mesh.computeBoundingBox();
     const {min,max}=mesh.boundingBox;
-    assert.ok(Math.abs(max.x-min.x-g.w)<.0001 && Math.abs(max.y-min.y-g.h)<.0001);
+    const {l,t,r,b}=g.bounds;
+    assert.ok(Math.abs(max.x-min.x-(r-l))<.0001 && Math.abs(max.y-min.y-(b-t))<.0001);
     assert.equal(max.z-min.z,1);
     mesh.dispose();
   }
@@ -51,9 +52,9 @@ test('3D meshes use through-cuts, independent pads and clipped custom holes',()=
   assert.equal(clipped[0].holes.length,1);
   assert.equal(modelGeometry(make('["A"]',{}, {},'base',[{...circle,areaW:50}])),null);
 });
-test('PCB is a continuous 3D-only board with switch holes independent of pad clearances',()=>{
+test('PCB is a generated cutting and 3D layer with switch holes independent of pad clearances',()=>{
   assert.deepEqual(Object.keys(modelLayers),['plate','foam','pad','pcb','socket','base']);
-  assert.ok(!Object.hasOwn(layers,'pcb'));
+  assert.deepEqual(Object.keys(layers),['plate','foam','pad','pcb','socket','base']);
   assert.equal(defaults.pcbThickness,1.2);
   const raw='[{r:25},"A","B","C"]',edits={0:{reverse:true},1:{open:false}};
   const pcb=make(raw,{padType:'single',legs:false,pinD:4,centerD:6},edits,'pcb');
@@ -61,6 +62,45 @@ test('PCB is a continuous 3D-only board with switch holes independent of pad cle
   assert.deepEqual(pcb.cuts,make(raw,{},edits,'pad').cuts.filter(c=>c.kind==='pin'));
   assert.equal(modelShapes(pcb)[0].holes.length,10);
   assert.deepEqual(pcb.warnings,[]);
+});
+test('PCB reproduces the reference gasket ears and keeps them independently switchable',()=>{
+  const plain=make(sample,{pcbEars:false}, {},'pcb');
+  assert.equal(plain.frame.points.length,8);
+  assert.deepEqual(plain.bounds,{l:0,t:0,r:347.6625,b:119.0625});
+  const ears=make(sample,{}, {},'pcb');
+  assert.equal(ears.frame.points.length,136);
+  assert.equal(ears.frame.points.filter(point=>point[2]).length,76);
+  assert.ok(Math.abs(ears.bounds.t+4.9)<1e-6);
+  assert.ok(Math.abs(ears.bounds.b-123.9625)<1e-6);
+  assert.deepEqual(pixelSize(ears,100),[1369,507]);
+  assert.match(svg(ears),/width="347\.6625mm" height="128\.8625mm" viewBox="0 -4\.9 347\.6625 128\.8625"/);
+  assert.match(dxf(ears),/\$EXTMIN\s+10\s+0(?:\.0+)?\s+20\s+-123\.9625/);
+  assert.equal(modelShapes(ears)[0].holes.length,ears.cuts.length);
+  const deeper=make(sample,{pcbEarDepth:6}, {},'pcb');
+  assert.ok(Math.abs(deeper.bounds.t+6)<1e-6);
+  assert.ok(Math.abs(deeper.bounds.b-125.0625)<1e-6);
+});
+test('plate ears support reference gasket, rounded support and screw-hole styles',()=>{
+  const makeEar=values=>make(sample,{earStyle:'gasket',...values});
+  const none=makeEar({earStyle:'none'});
+  assert.equal(none.frame.points.length,16);
+  assert.deepEqual(none.bounds,{l:0,t:0,r:347.6625,b:119.0625});
+  const gasket=makeEar({earSides:'topBottom'});
+  assert.equal(gasket.frame.points.length,144);
+  assert.ok(Math.abs(gasket.bounds.t+4.9)<1e-6 && Math.abs(gasket.bounds.b-123.9625)<1e-6);
+  const round=makeEar({earStyle:'round',earSides:'leftRight',earCount:3,earWidth:8});
+  assert.deepEqual(round.cuts.filter(c=>c.kind==='ear'),[]);
+  assert.ok(Math.abs(round.bounds.l+4.9)<1e-6 && Math.abs(round.bounds.r-352.5625)<1e-6);
+  const screw=makeEar({earStyle:'screw',earSides:'topBottom',earHoleD:3.2});
+  const holes=screw.cuts.filter(c=>c.kind==='ear');
+  assert.equal(holes.length,8);
+  assert.ok(holes.every(hole=>Math.abs(hole.r-1.6)<1e-6));
+  assert.ok(holes.every(hole=>hole.cy<0||hole.cy>119.0625));
+  assert.equal(modelShapes(screw)[0].holes.length,screw.cuts.length);
+  const four=makeEar({earSides:'all',earCount:2});
+  assert.ok(four.bounds.l<0 && four.bounds.t<0 && four.bounds.r>347.6625 && four.bounds.b>119.0625);
+  const small=make('["A"]',{earStyle:'gasket',earCount:4}, {},'plate');
+  assert.match(small.warnings.join(),/安装耳数量已按板边空间限制/);
 });
 test('Raw and JSON support, Markdown escapes, KLE transforms and decals',()=>{
   const quoted=sample.replace(String.raw`"\"\n'"`,String.raw`"\\"\n'"`).replace('~','\\~').replace('*','\\*').replace('_','\\_');
@@ -98,7 +138,7 @@ test('98-key split numpad uses the supplied rows, vertical Enter and adaptive cu
   for(const layer of Object.keys(layers)){
     const d=make(raw,{}, {},layer);
     assert.deepEqual(d.warnings,[]);
-    assert.equal(d.frame.points.length,8);
+    assert.equal(d.frame.points.length,layer==='pcb'?136:8);
   }
   const cad=readDwg(dwg(g));
   assert.equal(cad.entities.filter(e=>e.layer==='JOINED').length,7);
@@ -392,7 +432,7 @@ test('slot styles, rotation, per-switch overrides and independent layers',()=>{
   for(const l of Object.keys(layers)){
     const g=make(sample,{}, {},l);
     assert.deepEqual(g.warnings,[]);
-    assert.equal(g.cuts.length,{plate:138,socket:92,foam:91,pad:537,base:1}[l]);
+    assert.equal(g.cuts.length,{plate:138,pcb:450,socket:92,foam:91,pad:537,base:1}[l]);
   }
   const pad=make(sample,{padType:'single'}, {},'pad');
   assert.equal(pad.frame,null);

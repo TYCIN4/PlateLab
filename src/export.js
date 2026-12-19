@@ -21,10 +21,12 @@ export function svgElement(c,ox=0,oy=0,attrs='') {
     `<path ${attrs} d="${pathData(c.points,ox,oy)}"/>`;
 }
 const contours=g=>g.frame?[g.frame,...g.cuts]:g.cuts;
+const bounds=g=>g.bounds??{l:0,t:0,r:g.w,b:g.h};
 export function svg(g) {
   const [x,y]=g.origin;
+  const {l,t,r,b}=bounds(g);
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${f(g.w)}mm" height="${f(g.h)}mm" viewBox="${f(-x)} ${f(-y)} ${f(g.w)} ${f(g.h)}">
+<svg xmlns="http://www.w3.org/2000/svg" width="${f(r-l)}mm" height="${f(b-t)}mm" viewBox="${f(l-x)} ${f(t-y)} ${f(r-l)} ${f(b-t)}">
 <g fill="none" stroke="#000" stroke-width="0.05">
 ${contours(g).map(c=>svgElement(c,x,y,`class="${c.kind}"`)).join('\n')}
 </g></svg>`;
@@ -32,11 +34,12 @@ ${contours(g).map(c=>svgElement(c,x,y,`class="${c.kind}"`)).join('\n')}
 
 export function dxf(g) {
   const [ox,oy]=g.origin, parts=contours(g);
+  const {l,t,r,b}=bounds(g);
   const lines=[], put=(...a)=>lines.push(...a);
   let handle=256;
   const next=()=> (handle++).toString(16).toUpperCase();
   put(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,9,'$MEASUREMENT',70,1,
-    9,'$EXTMIN',10,f(-ox),20,f(oy-g.h),30,0,9,'$EXTMAX',10,f(g.w-ox),20,f(oy),30,0,0,'ENDSEC');
+    9,'$EXTMIN',10,f(l-ox),20,f(oy-b),30,0,9,'$EXTMAX',10,f(r-ox),20,f(oy-t),30,0,0,'ENDSEC');
   const names=new Set(['0',...parts.map(c=>c.kind.toUpperCase())]);
   put(0,'SECTION',2,'TABLES',0,'TABLE',2,'LTYPE',5,next(),100,'AcDbSymbolTable',70,1,
     0,'LTYPE',5,next(),100,'AcDbSymbolTableRecord',100,'AcDbLinetypeTableRecord',2,'CONTINUOUS',
@@ -73,10 +76,12 @@ export function dwg(g) {
 
 export function pixelSize(g,dpi) {
   const pixels=mm=>Math.max(1,Math.round(mm*dpi/25.4));
-  return [pixels(g.w),pixels(g.h)];
+  const {l,t,r,b}=bounds(g);
+  return [pixels(r-l),pixels(b-t)];
 }
 function png(g,dpi) {
   const [width,height]=pixelSize(g,dpi);
+  const {l,t,r,b}=bounds(g);
   if(width>16384 || height>16384 || width*height>32000000)throw Error('PNG 尺寸过大，请降低分辨率');
   const canvas=document.createElement('canvas');
   canvas.width=width;canvas.height=height;
@@ -85,7 +90,8 @@ function png(g,dpi) {
     if(!ctx)throw Error('无法创建 PNG 画布，请降低分辨率');
     ctx.fillStyle='#fff';
     ctx.fillRect(0,0,width,height);
-    ctx.scale(width/g.w,height/g.h);
+    ctx.scale(width/(r-l),height/(b-t));
+    ctx.translate(-l,-t);
     ctx.strokeStyle='#000';
     ctx.lineWidth=Math.max(0.15,25.4/dpi);
     ctx.lineJoin='round';

@@ -6,7 +6,7 @@ import {
   FlipVertical2, FileCode2, Focus, RectangleHorizontal, SlidersHorizontal, TriangleAlert,
   Check, FileArchive, SquareStack, Box, BetweenHorizontalStart, AlignHorizontalSpaceAround,
   Layers2, Magnet, Circle, Pill, Shapes, Trash2, Copy, Eye, EyeOff, FileOutput, Pencil, ChevronLeft, ChevronRight,
-  Cloud, RefreshCw, LogOut, Github,
+  Cloud, RefreshCw, LogOut, Github, CircuitBoard,
   ArrowLeft, ArrowRight, ClipboardPaste, Scissors, CopyPlus, SquareMousePointer, Paintbrush, ChartColumn,
   ArrowRightToLine, SquarePlus, WandSparkles, AlignStartVertical, AlignEndVertical, AlignStartHorizontal,
   AlignEndHorizontal, AlignCenterVertical, AlignCenterHorizontal, AlignHorizontalSpaceBetween, AlignVerticalSpaceBetween
@@ -17,12 +17,12 @@ const icons={folder:FolderOpen,save:Save,download:Download,undo:Undo2,redo:Redo2
   reset:RotateCcw,expand:Maximize2,shrink:Minimize2,pointer:MousePointer2,hand:Hand,ruler:Ruler,
   grid:Grid2X2,dimension:MoveHorizontal,type:Type,sun:Sun,moon:Moon,minus:Minus,plus:Plus,
   fit:Focus,full:Maximize2,restore:Minimize2,crosshair:Crosshair,close:X,frame:SquareDashed,
-  plate:PanelsTopLeft,socket:Component,foam:Layers,pad:SquareStack,down:ChevronDown,
+  plate:PanelsTopLeft,pcb:CircuitBoard,socket:Component,foam:Layers,pad:SquareStack,down:ChevronDown,
   ok:CheckCircle2,error:CircleAlert,settings:Settings2,link:Link2,unlink:Unlink2,upArrow:ArrowUp,
   downArrow:ArrowDown,flip:FlipVertical2,code:FileCode2,origin:Crosshair,switch:SquareDot,
   hole:RectangleHorizontal,tune:SlidersHorizontal,warning:TriangleAlert,check:Check,zip:FileArchive,
   box:Box,target:Focus,measure:BetweenHorizontalStart,stab:AlignHorizontalSpaceAround,
-  base:Layers2,magnet:Magnet,circle:Circle,slot:Pill,rect:RectangleHorizontal,areas:Shapes,delete:Trash2,copy:Copy,
+  base:Layers2,magnet:Magnet,circle:Circle,slot:Pill,rect:RectangleHorizontal,areas:Shapes,ears:Shapes,delete:Trash2,copy:Copy,
   eye:Eye,eyeOff:EyeOff,fileOutput:FileOutput,rename:Pencil,prev:ChevronLeft,next:ChevronRight,
   back:ArrowLeft,forward:ArrowRight,paste:ClipboardPaste,cut:Scissors,duplicate:CopyPlus,selectAll:SquareMousePointer,
   paint:Paintbrush,chart:ChartColumn,apply:ArrowRightToLine,add:SquarePlus,magic:WandSparkles,
@@ -58,11 +58,15 @@ export const limits={
   powerW:[.1,150,.1],powerH:[.1,150,.1],powerR:[0,75,.05],powerX:[-50000,50000,.1],powerY:[-50000,50000,.1],
   ...Object.assign({},...Object.values(undersideKeys).flatMap(keys=>Object.values(keys).map(openingLimits))),
   areaX:[-50000,50000,.1],areaY:[-50000,50000,.1],areaW:[.1,2000,.1],areaH:[.1,2000,.1],
-  areaR:[0,1000,.1],areaAngle:[-360,360,1],areaWall:[.1,20,.1],areaEdgeR:[.1,20,.1]
+  areaR:[0,1000,.1],areaAngle:[-360,360,1],areaWall:[.1,20,.1],areaEdgeR:[.1,20,.1],
+  earCount:[1,8,1],earDepth:[3.8,20,.1],earWidth:[3,30,.1],earHoleD:[1,10,.1],
+  pcbEarCount:[1,8,1],pcbEarDepth:[3.8,20,.1]
 };
 export const options={
   origin:{tl:'板框左上角',tr:'板框右上角',center:'板框中心',bl:'板框左下角',br:'板框右下角',custom:'自定义坐标'},
   socketModel:{'CPG151101S11-16':'CPG151101S11-16',custom:'自定义矩形'},padType:{sheet:'整板',single:'独立单键'},
+  earStyle:{none:'无耳朵',gasket:'Gasket 弹扣耳',round:'圆角支撑耳',screw:'螺孔安装耳'},
+  earSides:{topBottom:'上下两边',leftRight:'左右两边',all:'四边'},
   stabProfile:{
     dwg:'公差宽松版',
     gateron:'佳达隆 KS-51 官方版',
@@ -126,6 +130,7 @@ const dir=(key,isUp,vertical=false)=>`<div class="segment ${vertical?'vertical':
 const resetNotes={
   frame:'各图层共用板框',switch:'含联动轴距、开关键槽和单键开槽设置',stabs:'含单键卫星轴设置',
   foam:'含联动轴距和开关键槽',socket:'含联动轴距和轴座翻转',pad:'含联动轴距、开关键槽和轴座翻转',areas:'清空当前图层的自定义槽，并重置板边薄壁检测',
+  ears:'恢复无耳朵及默认耳朵参数',pcb:'恢复 Gasket 耳朵和参考数量',
   model:'各层厚度、颜色、可见性和分解间距'
 };
 function section(name,symbol,heading,body,closed,extra='',disableReset=false) {
@@ -188,6 +193,25 @@ export function controls(c,layer,closed,g) {
       numberRow(c,'stabPitch','2U 中心距','2U 至 2.75U 卫星轴两侧中心距')+
       [...spacePitchFields].map(([u,key])=>g.keys.some(k=>Math.max(k.w,k.h)===u)?
         numberRow(c,key,`${u}U 中心距`,`${u}U 空格两侧卫星轴中心距`):'').join(''),closed);
+    settings+=section('ears','ears','安装耳朵',
+      row('耳朵样式',select('earStyle',c.earStyle,options.earStyle,'耳朵样式'))+
+      (c.earStyle!=='none'?
+        row('耳朵位置',select('earSides',c.earSides,options.earSides,'耳朵位置'))+
+        numberRow(c,'earCount','每边数量','按板边长度自动分布，空间不足时自动减少')+
+        numberRow(c,'earDepth','伸出量','从基础板框向外伸出的距离，单位 mm')+
+        (c.earStyle==='gasket'?'':numberRow(c,'earWidth','耳朵宽度','圆角支撑耳或螺孔耳的外侧宽度，单位 mm'))+
+        (c.earStyle==='screw'?numberRow(c,'earHoleD','安装孔径','用于外壳螺柱或螺丝固定，单位 mm'):''):''),
+      closed);
+  } else if(layer==='pcb') {
+    settings=section('pcb','pcb','PCB 板框',pitch+
+      row('Gasket 耳朵',toggle('pcbEars',c.pcbEars,'PCB Gasket 耳朵'),
+        '按照参考 PCB 板框生成带回扣的 Gasket 弹性耳')+
+      (c.pcbEars?
+        numberRow(c,'pcbEarCount','每边数量','上下板边各生成的数量，空间不足时自动减少')+
+        numberRow(c,'pcbEarDepth','耳朵伸出量','相对 PCB 基础板框向外伸出的距离，单位 mm'):'')+
+      row('轴脚翻转',toggle('reverse',c.reverse,'PCB 轴脚翻转'),'与轴下垫的轴脚方向同步')+
+      '<p class="profile-note">基础板框与配列包围框一致，轴孔按 PCB 参考尺寸生成</p>',
+      closed);
   } else if (layer==='socket') {
     settings=section(layer,layer,'轴座棉',row('轴座型号',select('socketModel',c.socketModel,options.socketModel,'轴座型号'))+pitch+orient+
       (c.socketModel==='custom'?pair(c,'避让尺寸','socketW','socketH',null,'宽','高')+

@@ -48,12 +48,14 @@ export function preview({select,place,position:pick,model}) {
   function position() {
     crosshair();
     if(model.mode)return;
-    const {w,h}=g;
+    const {w,h}=g,bounds=g.bounds??{l:0,t:0,r:w,b:h};
     const width=stage.clientWidth, height=stage.clientHeight, small=width<650;
     const spaceX=small?68:Math.max(114,width*.127);
     const spaceY=small?138:204;
-    const scale=Math.max(.00001,Math.min(Math.max(50,width-spaceX)/w,Math.max(40,height-spaceY)/h))*zoom;
-    const tx=(width-w*scale)/2+dx,ty=(height-h*scale)/2+dy+(show.dims?5:0);
+    const spanW=bounds.r-bounds.l,spanH=bounds.b-bounds.t;
+    const scale=Math.max(.00001,Math.min(Math.max(50,width-spaceX)/spanW,Math.max(40,height-spaceY)/spanH))*zoom;
+    const tx=(width-spanW*scale)/2-bounds.l*scale+dx;
+    const ty=(height-spanH*scale)/2-bounds.t*scale+dy+(show.dims?5:0);
     transform={scale,tx,ty,width,height,small};
     attr(canvas,{viewBox:`0 0 ${width} ${height}`});
     attr($('#art'),{transform:`translate(${tx} ${ty}) scale(${scale})`});
@@ -66,9 +68,10 @@ export function preview({select,place,position:pick,model}) {
     $('#grid').style.display=show.grid?'':'none';
     $('#scale').textContent=`${Math.round(zoom*100)}%`;
     $('#tooltip').hidden=true;
-    const W=w*scale,H=h*scale;
+    const W=spanW*scale,H=spanH*scale;
+    const left=tx+bounds.l*scale,top=ty+bounds.t*scale;
     const dimOffset=small?19:33, textSize=small?10:12;
-    const ww=`${coord(w)} mm`,hh=`${coord(h)} mm`,gap=small?3:6;
+    const ww=`${coord(spanW)} mm`,hh=`${coord(spanH)} mm`,gap=small?3:6;
     const dim=(x,y,len,text,angle)=>`<g transform="translate(${x} ${y}) rotate(${angle})">
       <path stroke="var(--dim)" fill="none" stroke-width="1" d="M0 ${-gap}V${-dimOffset-6}M${len} ${-gap}V${-dimOffset-6}M0 ${-dimOffset}H${len}"/>
       <g transform="translate(0 ${-dimOffset})" fill="var(--dim)">
@@ -79,8 +82,8 @@ export function preview({select,place,position:pick,model}) {
     const ox=tx+g.origin[0]*scale,oy=ty+g.origin[1]*scale;
     let marks='';
     if(show.dims) {
-      if(W>textSize*8) marks+=dim(tx,ty,W,ww,0);
-      if(H>textSize*8) marks+=dim(tx,ty+H,H,hh,-90);
+      if(W>textSize*8) marks+=dim(left,top,W,ww,0);
+      if(H>textSize*8) marks+=dim(left,top+H,H,hh,-90);
       marks+=`<g transform="translate(${ox} ${oy})"><circle r="3.2" fill="var(--canvas)" stroke="var(--active)" stroke-width="1.4"/>
         <path d="M-7 0H7M0 -7V7" stroke="var(--active)" stroke-width="1.3"/></g>`;
     }
@@ -113,7 +116,8 @@ export function preview({select,place,position:pick,model}) {
       art.push(svgElement(c,0,0,`class="cut custom${state}" data-area="${i}"`));
     });
     $('#art').innerHTML=art.join('');
-    $('#size').innerHTML=`${icon('frame')}${coord(g.w)} × ${coord(g.h)} mm`;
+    const {l,t,r,b}=g.bounds??{l:0,t:0,r:g.w,b:g.h};
+    $('#size').innerHTML=`${icon('frame')}${coord(r-l)} × ${coord(b-t)} mm`;
     $('#keys').innerHTML=`${icon('keyboard')}${g.keys.filter(k=>k.open).length} 键`;
     const stabs=g.layer==='foam' || (g.layer==='pad' && g.frame && cfg.padStab) ? g.keys.filter(k=>k.stab).length :
       g.cuts.filter(c=>c.kind==='stab').length/2+g.cuts.filter(c=>c.kind==='joined').length;
@@ -127,7 +131,7 @@ export function preview({select,place,position:pick,model}) {
     $('#warnings').title=g.warnings.join('；');
     const legends=[];
     if(g.frame) legends.push('<span class="frame-legend"><i class="board"></i>板框</span>');
-    if(!base) legends.push(`<span><i></i>${({plate:'轴孔',socket:'轴座孔',foam:'避让孔',pad:'轴脚孔'})[g.layer]}</span>`);
+    if(!base) legends.push(`<span><i></i>${({plate:'轴孔',pcb:'轴孔',socket:'轴座孔',foam:'避让孔',pad:'轴脚孔'})[g.layer]}</span>`);
     if(g.cuts.some(c=>c.kind==='magnet'))legends.push('<span><i></i>磁吸接口</span>');
     if(g.cuts.some(c=>c.kind==='controller'))legends.push('<span><i></i>主控模块</span>');
     if(g.cuts.some(c=>c.kind==='contact'))legends.push('<span><i class="contact"></i>旋风轴触点</span>');

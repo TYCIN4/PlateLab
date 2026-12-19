@@ -4,12 +4,12 @@ import { presets,presetFor,powerKey,rotaryKey } from './layout.js';
 import { joinSocketOpenings,mergeThinWalls } from './foam.js';
 import { adaptiveSlots } from './slots.js';
 import { openBoardEdges } from './edge-areas.js';
+import { addBoardEars } from './ears.js';
 
 export const modelLayers = {
   plate:'定位板', foam:'填充棉', pad:'轴下垫', pcb:'PCB', socket:'轴座棉', base:'底棉'
 };
-// The PCB is a 3D reference, not a sixth cutting drawing.
-export const layers=Object.fromEntries(Object.entries(modelLayers).filter(([id])=>id!=='pcb'));
+export const layers={...modelLayers};
 const pitchDefaults={pitchX:19.05,pitchY:19.05,lockPitch:true};
 const orientationDefaults={reverse:false};
 const powerDefaults={powerSlot:true,extraPower:false,powerW:5,powerH:9,powerR:.85,powerX:0,powerY:0};
@@ -29,6 +29,7 @@ function undersideDefaults(layer) {
 }
 export const sectionDefaults = {
   areas:{areaEdgeMerge:false,areaEdgeR:1},
+  ears:{earStyle:'none',earSides:'topBottom',earCount:4,earDepth:4.9,earWidth:8,earHoleD:3.2},
   frame:{
     edgeL:0,edgeR:0,edgeT:0,edgeB:0,lockEdge:true,corner:2,
     origin:'tl',ox:0,oy:0,detail:true,notch:true,extraNotch:false,
@@ -51,6 +52,7 @@ export const sectionDefaults = {
     // Estimated from the PLAY image using the locating holes as a scale.
     rotaryContacts:true,contactD:1.9,contactWall:1,contactPitch:6.8,contactY1:1.5,contactY2:4
   },
+  pcb:{pcbEars:true,pcbEarCount:4,pcbEarDepth:4.9},
   socket:{
     ...pitchDefaults,...orientationDefaults,...undersideDefaults('socket'),
     socketModel:'CPG151101S11-16',socketGap:.5,stemD:5.4,
@@ -301,9 +303,12 @@ export function drawing(layout,cfg,layer,areas=[]) {
   const edgeResult=frame && cfg.areaEdgeMerge?
     openBoardEdges(frame,areaCuts,cfg,warnings):{frame,opened:new Set(),blocked:new Set()};
   frame=edgeResult.frame;
+  const earResult=frame?addBoardEars(frame,cfg,layer,warnings):{frame,holes:[]};
+  frame=earResult.frame;
   const boundary=notchX<w?outline(frame):null;
   const omitted=new Set();
   // PCB underside openings use CAD axes at the top-left of the board.
+  cuts.push(...earResult.holes);
   const openings=Object.entries(undersideKeys[layer]??{}).map(([kind,key])=>({
     kind,key,toggle:kind==='controller' && !dwg?key+'Extra':key
   }));
@@ -441,9 +446,11 @@ export function drawing(layout,cfg,layer,areas=[]) {
   if (collisions.size) warnings.add(`${collisions.size} 处轮廓相交或越界`);
   if(contactStats?.thin)warnings.add(`旋风轴触点最薄处 ${contactStats.wall.toFixed(3)} mm，低于 ${cfg.contactWall} mm`);
   if (!cuts.length && !frame) warnings.add('没有可导出的轮廓');
+  const bounds=frame?extents(outline(frame)):
+    cuts.length?extents(cuts.flatMap(cut=>outline(cut))):{l:0,t:0,r:w,b:h};
   return {...layout,layer,cuts,frame,notchKey,openings,areas,autoCuts,slotStats,contactStats,warnings:[...warnings],
     collisions,automaticCollisions,foamHoleCount:foamHoles.length,
-    areaEdgeStats:{opened:edgeResult.opened.size,blocked:edgeResult.blocked.size}};
+    areaEdgeStats:{opened:edgeResult.opened.size,blocked:edgeResult.blocked.size},bounds};
 }
 
 // Polygon samples for checks and 3D meshes. The cutting files retain exact arcs.
@@ -505,6 +512,7 @@ function checkCuts(cuts,w,h,individual,cfg,notchX,boundary) {
     for(const c of parts)automaticCollisions.add(c.id);
   }
   const shapes=cuts.map(c=>{
+    if(c.kind==='ear')return null;
     const p=outline(c);
     if (!individual && p.some(([x,y])=>Math.hypot(Math.max(0,r-x,x-w+r),Math.max(0,r-y,y-h+r))>=r+1e-7 ||
         x<=0 || y<=0 || x>=w || y>=h)) report(c);
@@ -512,7 +520,7 @@ function checkCuts(cuts,w,h,individual,cfg,notchX,boundary) {
     else if(boundary && p.some(([x])=>x>=notchX) &&
         (!inside(p[0],boundary) || edgesIntersect(p,boundary))) collisions.add(c.id);
     return {...extents(p),p,id:c.id,kind:c.kind};
-  }).sort((a,b)=>a.l-b.l);
+  }).filter(Boolean).sort((a,b)=>a.l-b.l);
   for (const [i,a] of shapes.entries()) {
     for(let j=i+1;j<shapes.length && shapes[j].l<=a.r;j++) {
       const b=shapes[j];

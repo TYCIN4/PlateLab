@@ -248,7 +248,7 @@ try {
   assert.equal(glb.scene.children.length,5);
   assert.ok(!glb.scene.getObjectByName('定位板'));
   const dims=new Box3().setFromObject(glb.scene).getSize(new Vector3());
-  assert.ok(dims.distanceTo(new Vector3(.3476625,.0972,.1190625))<.000001,JSON.stringify(dims));
+  assert.ok(dims.distanceTo(new Vector3(.3476625,.0972,.1288625))<.000001,JSON.stringify(dims));
   const extent=(scene,name)=>new Box3().setFromObject(scene.getObjectByName(name));
   const pcb=extent(glb.scene,'PCB');
   assert.ok(Math.abs(pcb.max.y-pcb.min.y-.0012)<1e-7);
