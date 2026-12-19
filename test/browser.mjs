@@ -1075,5 +1075,29 @@ try {
   await click('[data-key-action=close]');
   await click('#fullscreen');await click('#fit');await click('#fullscreen');
   assert.deepEqual(errors,[]);
+
+  const edgePage=await b.newPage({viewport:{width:1280,height:800},offline:true});
+  const edgeErrors=[];
+  edgePage.on('pageerror',error=>edgeErrors.push(error.message));
+  await edgePage.goto(pathToFileURL('配列编辑器&图纸生成器.html').href);
+  await edgePage.locator('[data-layer=base]').click();
+  await edgePage.locator('[data-shape=circle]').click();
+  const baseFrame=await edgePage.locator('.frame').boundingBox();
+  await edgePage.mouse.click(baseFrame.x+baseFrame.width/2,baseFrame.y+baseFrame.height/2);
+  for(const [key,value] of Object.entries({areaX:173.83125,areaY:2.5,areaW:4})){
+    const input=edgePage.locator(`#keyPanel [data-cfg=${key}]`);
+    await input.fill(String(value));await input.blur();
+  }
+  await edgePage.locator('[data-key-action=close]').click();
+  await edgePage.locator('[data-toggle=areaEdgeMerge]').click();
+  const canvasNotice=edgePage.locator('#warnings');
+  await canvasNotice.waitFor({state:'visible'});
+  assert.match(await canvasNotice.textContent(),/板边薄壁已消除 1 处/);
+  assert.match(await canvasNotice.evaluate(element=>getComputedStyle(element).transitionDuration),/0\.55s/);
+  await edgePage.waitForFunction(()=>document.querySelector('#warnings')?.classList.contains('fading'),null,{timeout:5000});
+  await edgePage.waitForFunction(()=>document.querySelector('#warnings')?.hidden,null,{timeout:6000});
+  assert.deepEqual(edgeErrors,[]);
+  await edgePage.close();
+
   console.log('Offline browser checks passed');
 }finally{await b.close();}

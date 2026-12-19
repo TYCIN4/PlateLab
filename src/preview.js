@@ -35,6 +35,29 @@ function keyLabel(k,cfg,w,h) {
 export function preview({select,place,position:pick,model}) {
   let g,cfg,selected,transform,tool='select',drag,points=[],zoom=1,dx=0,dy=0;
   const show={grid:true,dims:true,labels:false};
+  let warningFadeTimer,warningHideTimer;
+  function renderWarnings() {
+    const box=$('#warnings');
+    const notice=g.warnings.find(warning=>warning.startsWith('板边薄壁已消除 '));
+    const persistent=g.warnings.filter(warning=>!warning.startsWith('板边薄壁已消除 '));
+    const visible=persistent[0]??notice;
+    clearTimeout(warningFadeTimer);
+    clearTimeout(warningHideTimer);
+    box.classList.remove('fading');
+    box.hidden=!visible;
+    if(!visible){box.title='';return;}
+    box.innerHTML=`${icon('warning')}${esc(visible)}`;
+    box.title=g.warnings.join('；');
+    if(!persistent.length && notice){
+      warningFadeTimer=setTimeout(()=>{
+        box.classList.add('fading');
+        warningHideTimer=setTimeout(()=>{
+          box.hidden=true;
+          box.classList.remove('fading');
+        },560);
+      },2400);
+    }
+  }
   function crosshair(p) {
     const visible=!!p && pickTools.has(tool) && !drag?.move;
     stage.classList.toggle('aiming',visible);
@@ -126,9 +149,7 @@ export function preview({select,place,position:pick,model}) {
       $('#keys').innerHTML=`${icon('areas')}${g.areas.length} 个自定义槽`;
       $('#stabs').innerHTML=`${icon('magnet')}磁吸接口${cfg.magnet?'已开启':'已关闭'}`;
     }
-    $('#warnings').hidden=!g.warnings.length;
-    $('#warnings').innerHTML=`${icon('warning')}${esc(g.warnings[0])}`;
-    $('#warnings').title=g.warnings.join('；');
+    renderWarnings();
     const legends=[];
     if(g.frame) legends.push('<span class="frame-legend"><i class="board"></i>板框</span>');
     if(!base && (g.layer!=='pcb' || g.cuts.some(c=>c.kind==='pcbslot')))
