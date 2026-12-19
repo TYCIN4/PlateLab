@@ -77,6 +77,10 @@ try{
   assert.equal(Number(await field('y').inputValue()),arrowTop+.25);
   await page.keyboard.press('ArrowUp');
   assert.equal(Number(await field('y').inputValue()),arrowTop);
+  await loc('#labCanvas').dispatchEvent('keydown',{key:'Process',code:'ArrowRight',isComposing:true,bubbles:true,cancelable:true});
+  assert.equal(Number(await field('x').inputValue()),arrowStart+.25);
+  await loc('#labCanvas').dispatchEvent('keydown',{key:'Process',code:'ArrowLeft',isComposing:true,bubbles:true,cancelable:true});
+  assert.equal(Number(await field('x').inputValue()),arrowStart);
   await change('labels.0','Custom');
   await change('labels.10','A&B');
   assert.equal(await loc('[data-cap="1"] text').last().textContent(),'A&B');

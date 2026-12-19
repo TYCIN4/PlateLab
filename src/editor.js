@@ -590,8 +590,18 @@ export function layoutEditor(apply,presetsChanged=()=>{},normalizeProject=projec
   $('#labBack').onclick=()=>lab.close();
   lab.onclose=()=>{loading?.abort();if(dirty)remember();};
   lab.onkeydown=e=>{
-    if(e.isComposing)return;
     const ctrl=e.ctrlKey||e.metaKey,key=e.key.toLowerCase();
+    const direction=({ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]})[e.code]
+      ||({arrowup:[0,-1],arrowdown:[0,1],arrowleft:[-1,0],arrowright:[1,0]})[key];
+    if(direction&&selected.size&&!rawError&&!e.target.matches('input,textarea,select')){
+      e.preventDefault();
+      const step=e.shiftKey?1:canvas.grid();
+      chosen().forEach(k=>translate(k,direction[0]*step,direction[1]*step));
+      finish();
+      $('#labCanvas').focus({preventScroll:true});
+      return;
+    }
+    if(e.isComposing)return;
     if(key==='escape'){
       e.preventDefault();
       if(!$('#labListOverlay').hidden)closeLayoutDialog();
@@ -609,13 +619,6 @@ export function layoutEditor(apply,presetsChanged=()=>{},normalizeProject=projec
     const name=ctrl?{z:e.shiftKey?'redo':'undo',y:'redo',x:'cut',c:'copy',v:'paste',a:'selectAll',d:'duplicate'}[key]:
       {delete:'delete',backspace:'delete',insert:'add'}[key];
     if(name){e.preventDefault();command(name);return;}
-    const d=({arrowup:[0,-1],arrowdown:[0,1],arrowleft:[-1,0],arrowright:[1,0]})[key];
-    if(d&&selected.size&&!rawError){
-      e.preventDefault();
-      const step=e.shiftKey?1:canvas.grid();
-      chosen().forEach(k=>translate(k,d[0]*step,d[1]*step));finish();
-      $('#labCanvas').focus({preventScroll:true});
-    }
   };
   for(const b of all('button[title]'))if(!b.textContent.trim())b.setAttribute('aria-label',b.title);
   return (text,cfg,presets,blank=false,project=null,layoutId=null)=>{
