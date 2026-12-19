@@ -194,8 +194,8 @@ export function preview({select,place,position:pick,model}) {
     const w=Math.max(.1,round(Math.abs(p.mx-drag.mx)));
     const h=Math.max(.1,round(Math.abs(p.my-drag.my)));
     const size=circle?Math.max(w,h):w;
-    return {shape:tool,areaX:round((drag.mx+p.mx)/2),areaY:round((drag.my+p.my)/2),
-      areaW:size,areaH:circle?size:h,areaR:Math.min(1,size/2,h/2),areaAngle:0};
+    return {...defaultArea(tool,round((drag.mx+p.mx)/2),round((drag.my+p.my)/2)),
+      areaW:size,areaH:circle?size:h,areaR:Math.min(1,size/2,h/2)};
   }
   function ghost(p) {
     const {scale,tx,ty}=transform;

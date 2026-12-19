@@ -12,7 +12,8 @@ function contour(cut) {
 
 function points(face) {
   return [...face.shapes].map(shape=>
-    [shape.start.x,shape.start.y,shape instanceof Arc?Math.tan(shape.sweep/4):0]);
+    [shape.start.x,shape.start.y,
+      shape instanceof Arc?(shape.counterClockwise?1:-1)*Math.tan(shape.sweep/4):0]);
 }
 
 function signedArea(values) {
@@ -97,7 +98,7 @@ export function openBoardEdges(frame,cuts,cfg,warnings) {
   for(const cut of cuts) {
     const radius=cfg.areaEdgeR;
     const options=edges.map(edge=>{
-      const fit=nearSide(cut,edge.map,cfg.slotWeb);
+      const fit=nearSide(cut,edge.map,cut.areaWall??cfg.slotWeb);
       if(!fit)return null;
       const from=fit.l-radius,to=fit.r+radius;
       return {...edge,fit,from,to,valid:covered(edge.intervals,from,to)};

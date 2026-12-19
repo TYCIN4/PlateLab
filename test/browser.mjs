@@ -863,11 +863,12 @@ try {
   await shot('custom');
   await click('#keyPanel [data-key-action=reset]');
   assert.equal(await count('.custom.cut'),3);
-  for(const [key,value] of Object.entries({areaX:80,areaY:35,areaW:12,areaH:8,areaR:1,areaAngle:0}))
+  for(const [key,value] of Object.entries({areaX:80,areaY:35,areaW:12,areaH:8,areaR:1,areaAngle:0,areaWall:1.2}))
     assert.equal(await loc(`[data-cfg=${key}]`).inputValue(),String(value));
   await click('#undo');await click('[data-edit-area="0"]');
   assert.equal(await loc('[data-cfg=areaW]').inputValue(),'20');
   assert.equal(await loc('[data-cfg=areaAngle]').inputValue(),'20');
+  assert.equal(await loc('[data-cfg=areaWall]').inputValue(),'1.2');
   await click('[data-duplicate]');assert.equal(await count('.custom.cut'),4);
   await click('#keyPanel [data-remove-area]');assert.equal(await count('.custom.cut'),3);
   await click('#undo');assert.equal(await count('.custom.cut'),4);

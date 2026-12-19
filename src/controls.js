@@ -58,7 +58,7 @@ export const limits={
   powerW:[.1,150,.1],powerH:[.1,150,.1],powerR:[0,75,.05],powerX:[-50000,50000,.1],powerY:[-50000,50000,.1],
   ...Object.assign({},...Object.values(undersideKeys).flatMap(keys=>Object.values(keys).map(openingLimits))),
   areaX:[-50000,50000,.1],areaY:[-50000,50000,.1],areaW:[.1,2000,.1],areaH:[.1,2000,.1],
-  areaR:[0,1000,.1],areaAngle:[-360,360,1],areaEdgeR:[.1,20,.1]
+  areaR:[0,1000,.1],areaAngle:[-360,360,1],areaWall:[.1,20,.1],areaEdgeR:[.1,20,.1]
 };
 export const options={
   origin:{tl:'板框左上角',tr:'板框右上角',center:'板框中心',bl:'板框左下角',br:'板框右下角',custom:'自定义坐标'},
@@ -234,7 +234,7 @@ export function controls(c,layer,closed,g) {
         numberRow(c,'cornerNotchR','右上角圆角'):''):''),closed,
     `<button class="edge-lock ${c.lockEdge?'on':''}" data-toggle="lockEdge" title="切换统一或分边设置" aria-label="四边联动" aria-pressed="${c.lockEdge}">${icon(c.lockEdge?'link':'unlink')}<span>${c.lockEdge?'四边联动':'独立四边'}</span></button>`);
   const areaEdge=row('板边开槽薄壁检测',toggle('areaEdgeMerge',c.areaEdgeMerge,'检测并消除自定义槽与外板边之间的薄壁'),
-    '自定义槽距板边小于最小留筋时，将槽打通到板边并生成相切圆弧')+
+    '自定义槽距板边小于该槽的薄壁厚度时，将槽打通到板边并生成相切圆弧')+
     (c.areaEdgeMerge?numberRow(c,'areaEdgeR','过渡圆弧半径',
       '圆弧同时与直板边及槽的垂直边相切，单位 mm')+
       '<output id="areaEdgeInfo" aria-live="polite"></output>':'');
@@ -255,9 +255,11 @@ export function areaControls(a,i) {
     <button data-duplicate title="复制开槽">${icon('copy')}</button>
     <button data-remove-area="${i}" title="删除开槽">${icon('delete')}</button>
     <button data-key-action="close" title="关闭">${icon('close')}</button></div>
-    <div class="pos">自定义开槽区${panelReset('重置数据：当前槽的尺寸、圆角和角度，保留中心坐标')}</div>`+center(a,'area')+
+    <div class="pos">自定义开槽区${panelReset('重置数据：当前槽的尺寸、圆角、角度和薄壁厚度，保留中心坐标')}</div>`+center(a,'area')+
     (a.shape==='circle'?numberRow(a,'areaW','直径'):pair(a,'尺寸','areaW','areaH',null,'宽','高')+
-      (a.shape==='rect'?numberRow(a,'areaR','圆角半径'):'')+angleRow(a,'areaAngle'));
+      (a.shape==='rect'?numberRow(a,'areaR','圆角半径'):'')+angleRow(a,'areaAngle'))+
+    numberRow(a,'areaWall','薄壁厚度',
+      '此槽距板边小于该值时，自动打通到板边并生成相切圆弧，单位 mm');
 }
 
 export function keyControls(k,c,edit,origin,layer) {

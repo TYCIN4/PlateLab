@@ -1115,7 +1115,7 @@ test('custom edge openings remove thin walls and join perpendicular edges with t
     const [x,y]={
       top:[mid,near],bottom:[mid,far],left:[near,mid],right:[far,mid]
     }[side];
-    return {shape:'circle',areaX:x,areaY:y,areaW:4,areaH:4,areaR:1,areaAngle:0};
+    return {shape:'circle',areaX:x,areaY:y,areaW:4,areaH:4,areaR:1,areaAngle:0,areaWall:1.2};
   };
   for(const side of ['top','bottom','left','right']){
     const area=circle(side),g=makeEdge(area);
@@ -1143,6 +1143,12 @@ test('custom edge openings remove thin walls and join perpendicular edges with t
     assert.ok(endpoints.some(([x,y])=>Math.abs(x-arc.cx)<1e-6));
     assert.ok(Math.abs(arc.cy-1)<1e-6);
   }
+  assert.equal(g.frame.points.filter(([, ,bulge])=>bulge<0).length,2);
+  for(const shape of ['rect','slot']){
+    const rounded=makeEdge({...area,shape,areaX:9.525,areaY:2.6,areaW:6,areaH:3});
+    assert.deepEqual(rounded.areaEdgeStats,{opened:1,blocked:0});
+    assert.ok(rounded.frame.points.some(([, ,bulge])=>bulge<0));
+  }
   for(const cad of [new DxfParser().parseSync(dxf(g)),readDwg(dwg(g))]){
     const frameCad=cad.entities.find(c=>c.layer==='FRAME');
     assert.equal(frameCad.vertices.filter(v=>v.bulge).length,arcs.length);
@@ -1153,6 +1159,21 @@ test('custom edge openings remove thin walls and join perpendicular edges with t
   assert.deepEqual(safe.areaEdgeStats,{opened:0,blocked:0});
   assert.equal(safe.cuts.filter(c=>c.kind==='custom').length,1);
   assert.equal(safe.frame.points.length,8);
+
+  const narrow=makeEdge({...area,areaWall:.8});
+  assert.deepEqual(narrow.areaEdgeStats,{opened:0,blocked:0});
+  assert.equal(narrow.cuts.filter(c=>c.kind==='custom').length,1);
+  const independent=make('["A"]',{
+    magnet:false,baseController:false,areaEdgeMerge:true,areaEdgeR:1
+  }, {},'base',[
+    {...area,areaWall:.8},
+    {...area,areaY:15.75,areaWall:1.4}
+  ]);
+  assert.deepEqual(independent.areaEdgeStats,{opened:1,blocked:0});
+  assert.deepEqual(independent.cuts.filter(c=>c.kind==='custom').map(c=>c.areaIndex),[0]);
+  assert.equal(independent.cuts.find(c=>c.kind==='custom').areaWall,.8);
+  const legacy=makeEdge({...area,areaWall:undefined});
+  assert.deepEqual(legacy.areaEdgeStats,{opened:1,blocked:0});
 
   const corner=makeEdge({...area,areaX:3,areaY:3});
   assert.deepEqual(corner.areaEdgeStats,{opened:0,blocked:1});

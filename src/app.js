@@ -103,6 +103,8 @@ function readProject(project) {
         if(!validateNumber(key,area[key]))throw Error('自定义开槽参数无效');
         copy[key]=area[key];
       }
+      copy.areaWall=area.areaWall??defaultArea(area.shape,0,0).areaWall;
+      if(!validateNumber('areaWall',copy.areaWall))throw Error('自定义开槽参数无效');
       data.areas[layer].push(copy);
     }
   }

@@ -159,11 +159,11 @@ function socketContours(cfg,warnings) {
 export function defaultArea(shape,areaX,areaY) {
   const areaW=shape==='circle'?5:12;
   const areaH=shape==='circle'?5:shape==='slot'?4:8;
-  return {shape,areaX,areaY,areaW,areaH,areaR:1,areaAngle:0};
+  return {shape,areaX,areaY,areaW,areaH,areaR:1,areaAngle:0,areaWall:sectionDefaults.switch.slotWeb};
 }
 export function areaCut(area,index) {
-  const {shape,areaX:x,areaY:y,areaW:w,areaH:h,areaR:r,areaAngle:angle}=area;
-  const cut={kind:'custom',id:-100000-index,areaIndex:index};
+  const {shape,areaX:x,areaY:y,areaW:w,areaH:h,areaR:r,areaAngle:angle,areaWall}=area;
+  const cut={kind:'custom',id:-100000-index,areaIndex:index,areaWall};
   if(shape==='circle')return {...cut,cx:x,cy:y,r:w/2};
   return {...cut,points:box(0,0,w,h,shape==='slot'?Math.min(w,h)/2:r).map(transform(x,y,angle))};
 }
