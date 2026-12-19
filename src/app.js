@@ -5,6 +5,11 @@ import { controls,modelControls,keyControls,areaControls,shapes,tabs,icon,esc,se
 import { preview } from './preview.js';
 import { createModelView } from './model-view.js';
 import { layoutEditor } from './editor.js';
+import {
+  GITHUB_CLIENT_ID, GITHUB_OAUTH_PROXY, beginDeviceFlow, pollDeviceToken, githubUser,
+  readGitHubAuth, saveGitHubAuth, clearGitHubAuth,
+  recordPresetDeleted, syncPresetGist
+} from './github.js';
 
 const $=s=>document.querySelector(s);
 const all=s=>document.querySelectorAll(s);
@@ -16,6 +21,7 @@ const presetPrefix='PlateLab-preset:', userPresets=new Map();
 const fresh=(raw=sample)=>({version:6,raw,cfg:{...defaults},edits:{},layer:'plate',
   areas:Object.fromEntries(Object.keys(layers).map(name=>[name,[]]))});
 let doc=fresh(), keys=[], selected=null, g, valid=true, toastTimer;
+let githubAuth=readGitHubAuth(), githubSyncing=false, githubSyncAgain=false, githubSyncTimer;
 // null detects built-in Raw, '' pins the custom draft, and a saved ID pins a named preset.
 let sourceId=null, customDraft;
 const activePreset=()=>sourceId??presetByRaw.get(doc.raw)??'';
@@ -454,7 +460,23 @@ function dialog(title,body,ok,run,wide=false) {
   $('#modalBody').innerHTML=body;
   const confirm=$('#confirm');
   confirm.innerHTML=ok;confirm.disabled=false;
-  confirm.onclick=()=>{if(run()!==false)modal.close();};
+  confirm.onclick=async()=>{
+    if(confirm.disabled)return;
+    let result;
+    try{
+      result=run();
+      if(result && typeof result.then==='function'){
+        confirm.disabled=true;
+        result=await result;
+      }
+    }catch(error){
+      toast(error.message||'操作失败');
+      return;
+    }finally{
+      if(modal.open)confirm.disabled=false;
+    }
+    if(result!==false)modal.close();
+  };
   modal.classList.toggle('wide',wide);modal.showModal();
 }
 function editRaw() {
@@ -500,16 +522,178 @@ function renderUserPresets() {
   for(const [id,{name}] of sorted)group.append(new Option(name,id));
 }
 function loadUserPresets() {
+  userPresets.clear();
   let ids;
   try {ids=Object.keys(localStorage).filter(id=>id.startsWith(presetPrefix));}
-  catch {return;}
+  catch {renderUserPresets();return;}
   for(const id of ids){
     try {
       const {name,project}=JSON.parse(localStorage.getItem(id));
       if(typeof name==='string' && name.trim())userPresets.set(id,{name,project:readProject(project)});
     } catch {}
   }
-  if(userPresets.size)renderUserPresets();
+  renderUserPresets();
+}
+function gitHubState(text,state=''){
+  const account=$('#githubAccount'),label=$('#githubSyncState');
+  account.dataset.sync=state;
+  label.textContent=text;label.dataset.state=state==='error'?'error':state==='ok'?'ok':'';
+}
+function renderGitHubAccount({status='等待同步',state=''}={}){
+  const logged=!!githubAuth;
+  $('#githubLogin').hidden=logged;
+  $('#githubAccount').hidden=!logged;
+  if(!logged){$('#githubAccount').removeAttribute('data-sync');return;}
+  const avatar=$('#githubAvatar');
+  avatar.hidden=!githubAuth.avatar;
+  avatar.onload=()=>{avatar.hidden=false;};
+  avatar.onerror=()=>{avatar.hidden=true;};
+  if(githubAuth.avatar)avatar.src=githubAuth.avatar;else avatar.removeAttribute('src');
+  avatar.alt=githubAuth.login?`@${githubAuth.login}`:'GitHub 头像';
+  $('#githubUsername').textContent='@'+githubAuth.login;
+  gitHubState(status,state);
+}
+function presetCore(project){
+  try{
+    const value=readProject(project);
+    return JSON.stringify({raw:value.raw,cfg:value.cfg,edits:value.edits,areas:value.areas});
+  }catch{return null;}
+}
+function reloadPresetsAfterGitHub(){
+  const active=sourceId,before=active?userPresets.get(active):null;
+  loadUserPresets();
+  if(active){
+    const after=userPresets.get(active);
+    const current=valid?JSON.stringify({raw:doc.raw,cfg:doc.cfg,edits:doc.edits,areas:doc.areas}):null;
+    if(!after || (before && presetCore(before.project)!==presetCore(after.project)) || (current && current!==presetCore(after.project)))sourceId=null;
+  }
+  syncPreset();
+}
+function scheduleGitHubSync(delay=900){
+  if(!githubAuth?.token)return;
+  clearTimeout(githubSyncTimer);
+  githubSyncTimer=setTimeout(()=>{githubSyncTimer=null;syncGitHub(false);},delay);
+}
+async function syncGitHub(manual=false){
+  if(!githubAuth?.token)return false;
+  if(githubSyncing){githubSyncAgain=true;return false;}
+  githubSyncing=true;clearTimeout(githubSyncTimer);githubSyncTimer=null;
+  gitHubState(manual?'正在同步…':'自动同步…','syncing');
+  try{
+    const result=await syncPresetGist(githubAuth,{
+      onStatus:status=>gitHubState(status==='creating'?'正在创建云端预设…':status==='uploading'?'正在上传预设…':'正在同步…','syncing')
+    });
+    if(result.gistId && result.gistId!==githubAuth.gistId){
+      githubAuth.gistId=result.gistId;saveGitHubAuth(githubAuth);
+    }
+    if(result.changedLocal)reloadPresetsAfterGitHub();
+    const time=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+    gitHubState(`已同步 · ${time}`,'ok');
+    if(manual)toast(result.changedRemote?'预设已备份到 GitHub':result.changedLocal?'已从 GitHub 恢复预设':'预设已是最新');
+    return true;
+  }catch(error){
+    if(error.status===401){
+      githubAuth=null;clearGitHubAuth();renderGitHubAccount();
+      toast('GitHub 授权已失效，请重新登录');
+    }else{
+      gitHubState('同步失败，请稍后重试','error');
+      if(manual)toast(`GitHub 同步失败：${error.message}`);
+    }
+    return false;
+  }finally{
+    githubSyncing=false;
+    if(githubSyncAgain){githubSyncAgain=false;scheduleGitHubSync(100);}
+  }
+}
+function logoutGitHub(){
+  if(!githubAuth)return;
+  clearTimeout(githubSyncTimer);githubSyncTimer=null;
+  githubAuth=null;clearGitHubAuth();renderGitHubAccount();
+  toast('已退出 GitHub 同步，本地预设仍保留');
+}
+async function adoptGitHubToken(token,user){
+  githubAuth={token,login:user.login,name:user.name||user.login,avatar:user.avatar_url||'',gistId:null};
+  saveGitHubAuth(githubAuth);
+  renderGitHubAccount({status:'正在同步…',state:'syncing'});
+  const ok=await syncGitHub(true);
+  if(ok)toast('已连接 GitHub，预设已同步');
+  return ok;
+}
+function tokenLoginGitHub(){
+  dialog('连接 GitHub',
+    `<div class="github-device">
+      <p>打开 GitHub 创建一个仅用于 PlateLab 的经典令牌，并勾选 <b>gist</b> 与 <b>read:user</b> 权限：</p>
+      <button id="githubTokenPage" class="primary github-open" type="button">${icon('link')}打开 GitHub 令牌页面</button>
+      <label for="githubTokenInput">访问令牌</label>
+      <div class="file-name"><input id="githubTokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 ghp_... 或 github_pat_..."></div>
+      <p class="muted">令牌只保存在当前浏览器，可在 GitHub 设置中随时撤销；不要粘贴他人的令牌。</p>
+      <div id="githubTokenError" class="error" role="alert"></div>
+    </div>`,
+    icon('cloud')+'连接',async()=>{
+      const input=$('#githubTokenInput'),error=$('#githubTokenError'),token=input.value.trim();
+      if(token.length<20 || /\s/.test(token)){
+        error.textContent='请输入完整的 GitHub 访问令牌。';
+        return false;
+      }
+      error.textContent='';
+      try{
+        const user=await githubUser(token);
+        await adoptGitHubToken(token,user);
+        return true;
+      }catch(failure){
+        error.textContent=failure.status===401?'令牌无效或已过期，请重新生成。':`连接失败：${failure.message}`;
+        return false;
+      }
+    },true);
+  const input=$('#githubTokenInput');
+  $('#githubTokenPage').onclick=()=>window.open('https://github.com/settings/tokens/new?scopes=gist%2Cread%3Auser&description=PlateLab%20Presets','_blank','noopener');
+  input.focus();
+}
+async function deviceLoginGitHub(){
+  if(!GITHUB_CLIENT_ID){toast('尚未配置 GitHub OAuth Client ID');return;}
+  const button=$('#githubLogin');
+  button.disabled=true;
+  const controller=new AbortController();
+  let accepted=false;
+  try{
+    const flow=await beginDeviceFlow({clientId:GITHUB_CLIENT_ID,signal:controller.signal});
+    dialog('登录 GitHub',
+      `<div class="github-device">
+        <p>在 GitHub 授权页面输入下面的设备码：</p>
+        <div class="github-code"><code id="githubUserCode"></code><button id="githubCopyCode" title="复制设备码" aria-label="复制设备码">${icon('copy')}</button></div>
+        <button id="githubOpenVerify" class="primary github-open">${icon('cloud')}打开 GitHub 授权页面</button>
+        <p class="muted" id="githubDeviceStatus">等待你完成授权，本窗口会自动检查。</p>
+      </div>`,
+      icon('cloud')+'等待授权…',()=>false,true);
+    $('#githubUserCode').textContent=flow.user_code;
+    $('#githubCopyCode').onclick=async()=>{
+      try{await navigator.clipboard.writeText(flow.user_code);toast('设备码已复制');}
+      catch{toast('复制失败，请手动选择设备码');}
+    };
+    $('#githubOpenVerify').onclick=()=>window.open(flow.verification_uri,'_blank','noopener');
+    $('#confirm').disabled=true;
+    modal.addEventListener('close',()=>{if(!accepted)controller.abort();},{once:true});
+    const token=await pollDeviceToken(flow,{
+      clientId:GITHUB_CLIENT_ID,signal:controller.signal,
+      onWait:(interval,text)=>{$('#githubDeviceStatus').textContent=`${text} · 每 ${interval} 秒自动检查`;}
+    });
+    accepted=true;modal.close();
+    const user=await githubUser(token);
+    await adoptGitHubToken(token,user);
+  }catch(error){
+    if(error.name==='AbortError')toast('已取消 GitHub 登录');
+    else{
+      if(modal.open)modal.close();
+      toast(`GitHub 登录失败：${error.message}`);
+    }
+  }finally{
+    button.disabled=false;
+    if(!githubAuth)renderGitHubAccount();
+  }
+}
+function loginGitHub(){
+  if(GITHUB_OAUTH_PROXY)return deviceLoginGitHub();
+  return tokenLoginGitHub();
 }
 function editPreset(rename) {
   const current=userPresets.get(sourceId);
@@ -521,7 +705,7 @@ function editPreset(rename) {
     '保存',()=>{
       const name=input.value.trim();
       const update=rename || name===current?.name;
-      const entry={name,project:rename?current.project:structuredClone(doc)};
+      const entry={name,project:rename?current.project:structuredClone(doc),updatedAt:Date.now()};
       let id;
       try {
         id=update?sourceId:presetPrefix+crypto.randomUUID();
@@ -533,6 +717,7 @@ function editPreset(rename) {
       userPresets.set(id,entry);
       sourceId=id;
       renderUserPresets();syncPreset();commit();
+      scheduleGitHubSync();
       toast(rename?'预设已重命名':update?'预设已更新':'预设已保存');
     });
   const input=$('#presetName'),error=$('#presetError'),confirm=$('#confirm');
@@ -564,6 +749,7 @@ function deletePreset() {
         return false;
       }
       userPresets.delete(id);
+      recordPresetDeleted(id);
       renderUserPresets();
       // Skip every revision of this preset, including ones on the redo stack.
       for(const history of [previous,next]){
@@ -573,6 +759,7 @@ function deletePreset() {
       }
       saved=previous.pop()??JSON.stringify({...fresh(),sourceId:null});
       activate(JSON.parse(saved));persist();
+      scheduleGitHubSync();
       toast('预设已删除');
     });
   $('#cancel').focus();
@@ -676,6 +863,7 @@ function init() {
   $('#layers').innerHTML=tabs();
   for(const [id,preset] of Object.entries(presets))presetList.add(new Option(preset.label,id));
   loadUserPresets();
+  renderGitHubAccount({status:githubAuth?'等待同步':'',state:''});
   try {
     const draft=localStorage.getItem('PlateLab-custom');
     if(draft)customDraft=JSON.stringify(readProject(JSON.parse(draft)));
@@ -729,6 +917,9 @@ function init() {
   $('#savePreset').onclick=()=>editPreset(false);
   $('#renamePreset').onclick=()=>editPreset(true);
   $('#deletePreset').onclick=deletePreset;
+  $('#githubLogin').onclick=loginGitHub;
+  $('#githubSyncNow').onclick=()=>syncGitHub(true);
+  $('#githubLogout').onclick=logoutGitHub;
   $('#sample').onclick=()=>{sourceId=null;raw.value=sample;parseText(sample);commit();showReset($('#sample'));};
   $('#edit').onclick=editRaw;
   const openLayout=layoutEditor((text,order,count)=>{
@@ -744,6 +935,7 @@ function init() {
       renderUserPresets();
       if(sourceId&&!userPresets.has(sourceId))sourceId=null;
       syncPreset();
+      scheduleGitHubSync();
     },readProject);
   $('#layoutEditor').onclick=()=>openLayout(valid?doc.raw:'',doc.cfg,userPresets,
     false,structuredClone(doc),sourceId);
@@ -784,5 +976,8 @@ function init() {
     if(e.target.matches('textarea,input'))return;
     if(key==='z'||key==='y'){e.preventDefault();$(key==='y'||e.shiftKey?'#redo':'#undo').click();}
   };
+  window.addEventListener('online',()=>{if(githubAuth)scheduleGitHubSync(250);});
+  window.addEventListener('offline',()=>{if(githubAuth)gitHubState('网络已断开，等待恢复','error');});
+  if(githubAuth)syncGitHub(false);
 }
 init();

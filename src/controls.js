@@ -6,6 +6,7 @@ import {
   FlipVertical2, FileCode2, Focus, RectangleHorizontal, SlidersHorizontal, TriangleAlert,
   Check, FileArchive, SquareStack, Box, BetweenHorizontalStart, AlignHorizontalSpaceAround,
   Layers2, Magnet, Circle, Pill, Shapes, Trash2, Copy, Eye, EyeOff, FileOutput, Pencil, ChevronLeft, ChevronRight,
+  Cloud, RefreshCw, LogOut,
   ArrowLeft, ArrowRight, ClipboardPaste, Scissors, CopyPlus, SquareMousePointer, Paintbrush, ChartColumn,
   ArrowRightToLine, SquarePlus, WandSparkles, AlignStartVertical, AlignEndVertical, AlignStartHorizontal,
   AlignEndHorizontal, AlignCenterVertical, AlignCenterHorizontal, AlignHorizontalSpaceBetween, AlignVerticalSpaceBetween
@@ -25,6 +26,7 @@ const icons={folder:FolderOpen,save:Save,download:Download,undo:Undo2,redo:Redo2
   eye:Eye,eyeOff:EyeOff,fileOutput:FileOutput,rename:Pencil,prev:ChevronLeft,next:ChevronRight,
   back:ArrowLeft,forward:ArrowRight,paste:ClipboardPaste,cut:Scissors,duplicate:CopyPlus,selectAll:SquareMousePointer,
   paint:Paintbrush,chart:ChartColumn,apply:ArrowRightToLine,add:SquarePlus,magic:WandSparkles,
+  cloud:Cloud,sync:RefreshCw,logout:LogOut,
   left:AlignStartVertical,right:AlignEndVertical,top:AlignStartHorizontal,bottom:AlignEndHorizontal,
   midX:AlignCenterVertical,midY:AlignCenterHorizontal,spaceX:AlignHorizontalSpaceBetween,spaceY:AlignVerticalSpaceBetween};
 export function icon(name) {

@@ -4,6 +4,7 @@ import { download } from './export.js';
 import { editorCanvas,translate } from './editor-canvas.js';
 import { editorPanel,letterInputs } from './editor-panel.js';
 import { boardSVG,raster,legendStyle } from './keycaps.js';
+import { recordPresetDeleted } from './github.js';
 
 const draftKey='PlateLab-layout-draft';
 const presetPrefix='PlateLab-preset:';
@@ -475,6 +476,7 @@ export function layoutEditor(apply,presetsChanged=()=>{},normalizeProject=projec
     if(mode==='delete'){
       try{localStorage.removeItem(idBefore);}
       catch{$('#labListError').textContent='删除失败，请检查浏览器的本地存储权限。';return;}
+      recordPresetDeleted(idBefore);
       savedLayouts.delete(idBefore);
       activeLayoutId=null;
       controls();
@@ -489,7 +491,7 @@ export function layoutEditor(apply,presetsChanged=()=>{},normalizeProject=projec
     if($('#labListConfirm').disabled)return;
     let id=activeLayoutId,entry;
     if(mode==='rename'){
-      entry={name,project:structuredClone(current.project)};
+      entry={name,project:structuredClone(current.project),updatedAt:Date.now()};
     }else{
       try{parseLayout(rawText(board));}
       catch{return notice('当前配列没有可保存的机械按键');}
@@ -497,7 +499,7 @@ export function layoutEditor(apply,presetsChanged=()=>{},normalizeProject=projec
       project.raw=rawText(board);
       project.layer='plate';
       project.edits={};
-      entry={name,project};
+      entry={name,project,updatedAt:Date.now()};
       if(current?.name!==name)id=presetPrefix+crypto.randomUUID();
     }
     try{localStorage.setItem(id,JSON.stringify(entry));}
@@ -550,7 +552,7 @@ export function layoutEditor(apply,presetsChanged=()=>{},normalizeProject=projec
         continue;
       }
       pending.add(key);
-      prepared.push({name,project});
+        prepared.push({name,project,updatedAt:Date.now()});
     }
     const written=[];
     try{

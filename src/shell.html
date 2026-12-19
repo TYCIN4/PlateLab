@@ -51,6 +51,15 @@
           <button id="renamePreset" data-icon="rename" title="重命名已保存的预设" disabled>重命名</button>
           <button id="deletePreset" data-icon="delete" title="删除预设" aria-label="删除预设" disabled></button>
         </div>
+        <div class="github-bar">
+          <button id="githubLogin" class="github-login" data-icon="cloud" title="连接 GitHub，在多台设备间同步预设">连接 GitHub 同步</button>
+          <div id="githubAccount" class="github-account" hidden>
+            <img id="githubAvatar" alt="" width="20" height="20">
+            <div class="github-who"><strong id="githubUsername"></strong><span id="githubSyncState" role="status"></span></div>
+            <button id="githubSyncNow" data-icon="sync" title="立即同步预设" aria-label="立即同步预设"></button>
+            <button id="githubLogout" data-icon="logout" title="退出 GitHub 同步" aria-label="退出 GitHub 同步"></button>
+          </div>
+        </div>
         <textarea id="raw" aria-label="KLE Raw 配列" spellcheck="false" autocomplete="off" wrap="soft" placeholder='["Esc","1","2",{w:2},"Backspace"]'></textarea>
         <div class="raw-bottom">
           <span id="valid" role="status"></span>
