@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>PlateLab · 键盘图纸生成器</title>
+  <style>/* style */</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
+        <path fill="#00655f" d="M2 24 20 34 38 24V28Q38 29 36 30L22 38Q20 39 18 38L4 30Q2 29 2 28Z"/>
+        <path fill="#00a392" d="M2 16 20 26 38 16V20Q38 21 36 22L22 30Q20 31 18 30L4 22Q2 21 2 20Z"/>
+        <path fill="#10b9a2" fill-rule="evenodd" d="M18 2Q20 1 22 2L36.5 10Q39.5 12 36.5 14L22 22Q20 23 18 22L3.5 14Q.5 12 3.5 10ZM12 12 20 16.4 28 12 20 7.6Z"/>
+      </svg>
+      PlateLab
+    </div>
+    <button id="layoutEditor" class="layout-cta" data-icon="rename" title="打开配列编辑器"><span class="layout-long">配列编辑器</span><span class="layout-short">配列</span></button>
+    <span class="subtitle">键盘图纸生成器</span>
+    <div class="actions">
+      <button id="undo" data-icon="undo" title="撤销 (Ctrl+Z)" disabled></button>
+      <button id="redo" data-icon="redo" title="重做 (Ctrl+Y)" disabled></button>
+      <i class="separator"></i>
+      <button id="load" data-icon="folder" title="导入项目或 KLE 配列"><span>导入</span></button>
+      <button id="save" data-icon="fileOutput" title="导出项目 (Ctrl+S)"><span>导出项目</span></button>
+      <button id="export" class="primary" data-icon="download" title="导出图纸">导出图纸</button>
+      <input type="file" id="file" hidden accept=".txt,.json,.json5,.kle,.platelab">
+    </div>
+  </header>
+  <main>
+    <aside>
+      <section class="source">
+        <div class="heading">
+          <span data-icon="keyboard"></span><h2>配列数据</h2>
+          <div class="push"></div>
+          <button id="sample" class="reset-data" title="重置数据：配列数据（恢复示例配列）" aria-label="重置数据：配列数据" data-icon="reset"><span>重置数据</span></button>
+          <button id="edit" title="展开编辑" data-icon="expand"></button>
+        </div>
+        <div class="row presets">
+          <label for="preset">预设配列</label>
+          <div class="select" data-icon="down">
+            <select id="preset" title="切换预设配列">
+              <option value="" disabled hidden></option>
+            </select>
+          </div>
+        </div>
+        <div class="preset-actions">
+          <button id="savePreset" data-icon="save" title="保存至当前浏览器">保存预设</button>
+          <button id="renamePreset" data-icon="rename" title="重命名已保存的预设" disabled>重命名</button>
+          <button id="deletePreset" data-icon="delete" title="删除预设" aria-label="删除预设" disabled></button>
+        </div>
+        <textarea id="raw" aria-label="KLE Raw 配列" spellcheck="false" autocomplete="off" wrap="soft" placeholder='["Esc","1","2",{w:2},"Backspace"]'></textarea>
+        <div class="raw-bottom">
+          <span id="valid" role="status"></span>
+          <button id="clear" class="subtle">清空</button>
+        </div>
+      </section>
+      <div id="settings"></div>
+      <button id="resetParams" data-icon="reset" class="reset-params" title="保留配列和自定义开槽区">重置全部参数</button>
+    </aside>
+    <article class="light">
+      <div class="layerbar">
+        <nav id="layers" aria-label="图纸类型"></nav>
+        <div class="live" id="live"><i></i>实时预览</div>
+        <div id="dimension" class="segment" aria-label="预览模式">
+          <button data-dimension="2d" class="selected" aria-pressed="true" title="二维图纸" data-icon="frame">2D</button>
+          <button data-dimension="3d" aria-pressed="false" title="三维模型" data-icon="box">3D</button>
+        </div>
+      </div>
+      <div id="modelSettings" class="model-only" role="group" aria-label="3D 模型"></div>
+      <div id="emptyLayout" hidden>
+        <span data-icon="keyboard"></span>
+        <div>暂无配列</div>
+        <div class="empty-actions">
+          <button id="newLayout" class="outline" data-icon="add">新建配列</button>
+          <button id="importLayout" class="primary" data-icon="folder">导入配列</button>
+          <button id="restoreDraft" class="outline" data-icon="undo" hidden>恢复草稿</button>
+        </div>
+      </div>
+      <div id="stage">
+        <svg id="canvas" xmlns="http://www.w3.org/2000/svg" aria-label="图纸预览">
+          <defs>
+            <pattern id="fine" patternUnits="userSpaceOnUse"><path id="fineLine"/></pattern>
+            <pattern id="major" patternUnits="userSpaceOnUse"><rect width="100%" height="100%" fill="url(#fine)"/><path id="majorLine"/></pattern>
+          </defs>
+          <rect id="grid" width="100%" height="100%" fill="url(#major)"/>
+          <g id="art"></g><g id="marks"></g><g id="measure"></g>
+          <g id="aim" aria-hidden="true" hidden>
+            <path stroke-dasharray="5 4" opacity=".75"/>
+            <circle r="6"/><path d="M-13 0H13M0 -13V13"/>
+          </g>
+        </svg>
+        <canvas id="model" class="model-only" aria-label="三维实体预览"></canvas>
+        <div id="modelTools" class="tools model-only">
+          <button data-stack="single" title="当前图层" aria-pressed="true">单层</button>
+          <button data-stack="stack" title="按厚度叠放">叠放</button>
+          <button data-stack="explode" title="分层展开">分解</button>
+          <i class="separator"></i>
+          <button id="exportModel" data-icon="download" title="导出 GLB 模型、STEP 实体或 PNG 渲染图" aria-label="导出 3D"></button>
+        </div>
+        <div id="modelMessage" role="status" hidden></div>
+        <div class="tools select-tools">
+          <button data-tool="select" data-icon="pointer" title="选择键位"></button>
+          <button data-tool="pan" data-icon="hand" title="平移画布"></button>
+          <button data-tool="ruler" data-icon="ruler" title="两点测距"></button>
+        </div>
+        <div class="tools view-tools">
+          <button class="model-only" data-angle="iso" data-icon="box" title="立体视角"></button>
+          <button class="model-only" data-angle="top" data-icon="upArrow" title="从正面查看"></button>
+          <button class="model-only" data-angle="bottom" data-icon="downArrow" title="从背面查看"></button>
+          <button data-show="grid" data-icon="grid" title="网格"></button>
+          <button data-show="dims" data-icon="dimension" title="尺寸标注"></button>
+          <button data-show="labels" data-icon="type" title="键名"></button>
+          <i class="separator"></i>
+          <button id="theme" data-icon="moon" title="切换画布明暗"></button>
+        </div>
+        <div id="legend"></div>
+        <div id="modelLegend" class="model-only"></div>
+        <div class="tools zoom-tools">
+          <button id="out" data-icon="minus" title="缩小"></button>
+          <button id="scale" title="重置为 100%"></button>
+          <button id="in" data-icon="plus" title="放大"></button>
+          <i class="separator"></i>
+          <button id="fit" data-icon="fit" title="适应画布" aria-label="适应画布"></button>
+          <button id="fullscreen" data-icon="full" title="最大化预览" aria-label="最大化预览"></button>
+        </div>
+        <div id="keyPanel" hidden></div>
+        <div id="tooltip" hidden></div>
+        <button id="warnings" hidden></button>
+      </div>
+      <footer>
+        <span id="size" data-icon="frame"></span>
+        <i class="separator"></i>
+        <span id="keys" data-icon="keyboard"></span>
+        <i class="separator"></i>
+        <span id="stabs" data-icon="stab"></span>
+        <div class="push"></div>
+        <span id="coords" data-icon="crosshair"></span>
+        <span id="modelInfo" class="model-only"></span>
+        <span id="credit">Microwave props微波道具 · TYCIN</span>
+      </footer>
+    </article>
+  </main>
+  <!-- layout-editor -->
+  <div id="toast" role="status" hidden></div>
+  <dialog id="modal" aria-labelledby="modalTitle">
+    <div class="dialog-header"><h2 id="modalTitle"></h2><button id="close" data-icon="close" title="关闭"></button></div>
+    <div id="modalBody"></div>
+    <div class="dialog-actions"><button id="cancel" class="outline">取消</button><button id="confirm" class="primary">确定</button></div>
+  </dialog>
+  <noscript>此图纸生成器需要启用 JavaScript。</noscript>
+  <!-- licenses -->
+  <script>/* app */</script>
+</body>
+</html>

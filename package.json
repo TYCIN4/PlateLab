@@ -1,0 +1,29 @@
+{
+  "name": "platelab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "preview-test": "node test/browser.mjs",
+    "layout-test": "node test/layout-browser.mjs",
+    "model-test": "node test/model-browser.mjs"
+  },
+  "dependencies": {
+    "@flatten-js/core": "1.7.1",
+    "@ijprest/kle-serial": "0.15.1",
+    "changedpi": "1.0.4",
+    "clipper-lib": "6.4.2",
+    "fflate": "0.8.2",
+    "json5": "2.2.3",
+    "lucide": "0.468.0",
+    "nasjidwg": "0.19.0",
+    "three": "0.180.0",
+    "urlon": "3.1.0"
+  },
+  "devDependencies": {
+    "dxf-parser": "1.1.2",
+    "esbuild": "0.25.5",
+    "playwright-core": "1.56.1"
+  }
+}

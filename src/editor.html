@@ -1,0 +1,111 @@
+<dialog id="layoutLab" aria-labelledby="labTitle">
+  <div class="lab-head">
+    <button id="labBack" data-icon="back" title="返回图纸，保留编辑草稿" aria-label="返回图纸"></button>
+    <h2 id="labTitle">配列编辑器</h2>
+    <span id="labName"></span>
+    <div class="push"></div>
+    <button id="labLink" data-icon="link" title="导入 KLE 链接" aria-expanded="false"><span>导入 KLE 链接</span></button>
+    <button id="labLoad" data-icon="folder" title="导入 KLE、PlateLab 配列或全部预设备份"><span>导入文件</span></button>
+    <input type="file" id="labFile" hidden accept=".txt,.json,.json5,.kle,.platelab">
+    <div class="lab-file">
+      <button id="labExport" data-icon="download" title="导出配列" aria-expanded="false"><span>导出配列</span></button>
+      <div id="labFormats" class="lab-menu" hidden>
+        <button data-format-lab="link" data-icon="link">复制 KLE 链接</button>
+        <button data-format-lab="json">KLE JSON</button>
+        <button data-format-lab="txt">Raw 文本</button>
+        <button data-format-lab="svg">SVG 矢量图</button>
+        <button data-format-lab="png">PNG 图片</button>
+        <button data-format-lab="jpg">JPG 图片</button>
+      </div>
+    </div>
+    <button id="labExportPresets" data-icon="download" title="一键导出所有已保存预设"><span>导出全部</span></button>
+    <button id="labApply" class="primary" data-icon="apply" title="导出当前配列并跳转到定位板">导出并跳转</button>
+  </div>
+  <form id="labUrl" hidden>
+    <input id="gistLink" aria-label="KLE 链接" placeholder="KLE 或 GitHub Gist 链接" autocomplete="off" required>
+    <button class="outline" type="submit">载入编辑器</button>
+    <button class="primary" type="submit" value="jump">直接生成图纸</button>
+  </form>
+  <div class="lab-toolbar">
+    <div class="lab-list-controls">
+      <label class="lab-list-label" for="labTemplates">配列列表</label>
+      <div class="select" data-icon="down">
+        <select id="labTemplates" aria-label="配列列表"></select>
+      </div>
+      <button id="labSaveLayout" data-icon="save" title="保存当前配列"><span>保存</span></button>
+      <button id="labRenameLayout" data-icon="rename" title="重命名当前配列"></button>
+      <button id="labDeleteLayout" data-icon="delete" title="删除当前配列"></button>
+    </div>
+    <div class="lab-add">
+      <button data-cmd="add" data-icon="plus" title="添加一个键">添加按键</button>
+      <div data-icon="down"><select id="labAddType" aria-label="批量添加或添加特殊键" title="批量添加或添加特殊键">
+        <option value="" hidden>更多</option>
+        <option value="5">添加 5 键</option><option value="10">添加 10 键</option><option value="25">添加 25 键</option>
+        <option value="enter">2U 竖向回车</option><option value="iso">ISO 回车</option><option value="caps">阶梯 Caps Lock</option>
+        <option value="space">6.25U 空格</option><option value="space7">7U 空格</option><option value="decal">装饰键标</option>
+      </select></div>
+    </div>
+    <div class="lab-commands">
+      <button data-cmd="undo" data-icon="undo" title="撤销 (Ctrl+Z)"></button>
+      <button data-cmd="redo" data-icon="redo" title="重做 (Ctrl+Y)"></button>
+      <i class="separator"></i>
+      <button data-cmd="selectAll" data-icon="selectAll" title="全选 (Ctrl+A)"></button>
+      <button data-cmd="cut" data-icon="cut" title="剪切 (Ctrl+X)"></button>
+      <button data-cmd="copy" data-icon="copy" title="复制 (Ctrl+C)"></button>
+      <button data-cmd="paste" data-icon="paste" title="粘贴 (Ctrl+V)"></button>
+      <button data-cmd="duplicate" data-icon="duplicate" title="创建副本 (Ctrl+D)"></button>
+      <button data-cmd="delete" data-icon="delete" title="删除选中键 (Delete)"></button>
+    </div>
+    <div class="push"></div>
+    <div class="lab-view">
+      <button data-cmd="multi" data-icon="frame" title="连续多选" aria-pressed="false"></button>
+      <button data-cmd="pan" data-icon="hand" title="平移画布" aria-pressed="false"></button>
+      <button data-cmd="grid" data-icon="grid" title="显示网格" aria-pressed="true"></button>
+      <div class="select" data-icon="down"><select id="labSnap" aria-label="吸附步长" title="移动吸附步长">
+        <option value=".25">0.25 U</option><option value=".125">0.125 U</option><option value=".1">0.1 U</option>
+        <option value=".05">0.05 U</option><option value=".01">0.01 U</option><option value="1">1 U</option>
+      </select></div>
+      <i class="separator"></i>
+      <button data-cmd="out" data-icon="minus" title="缩小"></button>
+      <button data-cmd="fit" title="适应画布">100%</button>
+      <button data-cmd="in" data-icon="plus" title="放大"></button>
+    </div>
+  </div>
+  <div id="labStage">
+    <svg id="labCanvas" xmlns="http://www.w3.org/2000/svg" aria-label="配列画布" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" tabindex="0">
+      <defs><pattern id="labGrid" patternUnits="userSpaceOnUse"><path fill="#c7d3db" d="M0 0h1.8v1.8H0Z"/></pattern></defs>
+      <rect id="labPaper" width="100%" height="100%" fill="url(#labGrid)"/>
+      <g id="labArt"></g>
+      <rect id="labBox" hidden fill="#00887917" stroke="#008879" stroke-dasharray="4 3"/>
+    </svg>
+    <button id="labEmpty" data-cmd="add" data-icon="add">添加第一个按键</button>
+  </div>
+  <div class="lab-status">
+    <span id="labCount"></span><span id="labSize"></span><span id="labSelected"></span>
+    <button id="labConflicts" hidden></button><span id="labDraft"></span>
+    <span id="labCredit">Microwave props微波道具 · TYCIN</span>
+  </div>
+  <div class="lab-tabs">
+    <button data-tab="keys" data-icon="keyboard">按键属性</button>
+    <button data-tab="board" data-icon="settings">键盘设置</button>
+    <button data-tab="paint" data-icon="paint">色板与字符</button>
+    <button data-tab="raw" data-icon="code">Raw 数据</button>
+    <button data-tab="tools" data-icon="magic">批量工具</button>
+    <button data-tab="summary" data-icon="chart">用料统计</button>
+  </div>
+  <div id="labPanel"></div>
+  <div id="labNotice" role="status" hidden></div>
+  <div id="labListOverlay" hidden>
+    <form id="labListDialog" role="dialog" aria-modal="true" aria-labelledby="labListTitle">
+      <h3 id="labListTitle"></h3>
+      <label id="labListLabel" for="labListName">配列名称</label>
+      <input id="labListName" maxlength="40" autocomplete="off" placeholder="输入配列名称" aria-describedby="labListError">
+      <p id="labListMessage" hidden></p>
+      <div id="labListError" class="error" role="alert"></div>
+      <div class="lab-list-dialog-actions">
+        <button id="labListCancel" type="button" class="outline">取消</button>
+        <button id="labListConfirm" type="submit" class="primary">保存</button>
+      </div>
+    </form>
+  </div>
+</dialog>
