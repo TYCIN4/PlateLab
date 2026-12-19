@@ -81,6 +81,12 @@ try{
   assert.equal(Number(await field('x').inputValue()),arrowStart+.25);
   await loc('#labCanvas').dispatchEvent('keydown',{key:'Process',code:'ArrowLeft',isComposing:true,bubbles:true,cancelable:true});
   assert.equal(Number(await field('x').inputValue()),arrowStart);
+  await loc('#labCanvas').evaluate(el=>el.blur());
+  assert.equal(await loc('#labCanvas').evaluate(el=>document.activeElement===el),false);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(Number(await field('x').inputValue()),arrowStart+.25);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(Number(await field('x').inputValue()),arrowStart);
   await change('labels.0','Custom');
   await change('labels.10','A&B');
   assert.equal(await loc('[data-cap="1"] text').last().textContent(),'A&B');
