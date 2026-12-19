@@ -28,7 +28,7 @@ PlateLab 是一个单文件、离线可用的键盘配列编辑器与定位板�
 - `GITHUB_CLIENT_SECRET`：GitHub OAuth App 的 Client Secret，只配置在服务端
 - `GITHUB_OAUTH_CALLBACK_URL`：OAuth App 中登记的完整回调地址，例如 `https://<project>.vercel.app/api/oauth/callback`
 
-最后把服务地址写入 `src/github.js` 的 `GITHUB_OAUTH_PROXY`，重新构建即可启用“GitHub 一键登录”。不要把 Client Secret 放入前端代码或提交到仓库。
+PlateLab 在线版使用 `https://platelab-oauth.vercel.app` 作为一键登录服务；服务地址配置在 `src/github.js` 的 `GITHUB_OAUTH_PROXY`。不要把 Client Secret 放入前端代码或提交到仓库。
 
 ## 开发与构建
 

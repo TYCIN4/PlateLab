@@ -1,5 +1,5 @@
 export const GITHUB_CLIENT_ID='Ov23liI3BEq52TihhVUk';
-export const GITHUB_OAUTH_PROXY='';
+export const GITHUB_OAUTH_PROXY='https://platelab-oauth.vercel.app';
 
 export const PRESET_PREFIX='PlateLab-preset:';
 export const AUTH_KEY='PlateLab-github-auth';
