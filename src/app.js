@@ -22,7 +22,7 @@ const presetByRaw=new Map(Object.entries(presets).map(([id,preset])=>[preset.raw
 const presetPrefix='PlateLab-preset:', userPresets=new Map();
 const fresh=(raw=sample)=>({version:7,raw,cfg:{...defaults},edits:{},layer:'plate',
   areas:Object.fromEntries(Object.keys(layers).map(name=>[name,[]]))});
-let doc=fresh(), keys=[], selected=null, g, valid=true, toastTimer;
+let doc=fresh(), keys=[], selected=null, g, valid=true, toastTimer, areaEdgeFadeTimer, areaEdgeHideTimer;
 let githubAuth=readGitHubAuth(), githubSyncing=false, githubSyncAgain=false, githubSyncTimer;
 // null detects built-in Raw, '' pins the custom draft, and a saved ID pins a named preset.
 let sourceId=null, customDraft;
@@ -268,6 +268,17 @@ function renderMergeInfo() {
     areaEdge.textContent=opened||blocked?
       `已消除 ${opened} 处薄壁${blocked?` · ${blocked} 处圆弧空间不足`:''} · 壁厚 ${f(doc.cfg.areaEdgeWall)} mm · 相切弧 R${f(doc.cfg.areaEdgeR)} mm`:
       '未检测到自定义槽与板边之间的薄壁';
+clearTimeout(areaEdgeFadeTimer);
+clearTimeout(areaEdgeHideTimer);
+areaEdge.hidden=false;
+areaEdge.classList.remove('fading');
+areaEdgeFadeTimer=setTimeout(()=>{
+areaEdge.classList.add('fading');
+areaEdgeHideTimer=setTimeout(()=>{
+areaEdge.hidden=true;
+areaEdge.classList.remove('fading');
+},560);
+},2400);
   }
 }
 function renderPanel() {

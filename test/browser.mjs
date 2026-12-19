@@ -244,6 +244,11 @@ try {
   assert.equal(await loc('[data-cfg=areaEdgeWall]').inputValue(),'1.5');
   await loc('[data-cfg=areaEdgeWall]').fill('1.2');
   await loc('[data-cfg=areaEdgeWall]').blur();
+  const edgeInfo=loc('#areaEdgeInfo');
+  assert.match(await edgeInfo.textContent(),/未检测到自定义槽与板边之间的薄壁/);
+  await p.waitForFunction(()=>document.querySelector('#areaEdgeInfo')?.classList.contains('fading'),null,{timeout:5000});
+  assert.match(await edgeInfo.evaluate(el=>getComputedStyle(el).transitionDuration),/0\.55s/);
+  await p.waitForFunction(()=>document.querySelector('#areaEdgeInfo')?.hidden,null,{timeout:6000});
   await click('[data-toggle=areaEdgeMerge]');
   const background=()=>loc('#stage').evaluate(el=>getComputedStyle(el).backgroundColor);
   const checkSlotStyle=async light=>{
