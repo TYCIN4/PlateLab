@@ -67,7 +67,7 @@ export const limits={
 export const options={
   origin:{tl:'板框左上角',tr:'板框右上角',center:'板框中心',bl:'板框左下角',br:'板框右下角',custom:'自定义坐标'},
   socketModel:{'CPG151101S11-16':'CPG151101S11-16',custom:'自定义矩形'},padType:{sheet:'整板',single:'独立单键'},
-  earStyle:{none:'无耳朵',gasket:'硅胶球',t:'T 型耳'},
+  earStyle:{none:'无耳朵',gasket:'Crush80硅胶球',t:'T 型耳'},
   earSides:{topBottom:'上下两边',all:'四边'},
   earPlacement:{auto:'均匀布置',custom:'自定义位置'},
   stabProfile:{

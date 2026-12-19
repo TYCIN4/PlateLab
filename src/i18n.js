@@ -133,7 +133,7 @@ const en={
   '安装耳朵':'Mounting Ears',
   '耳朵样式':'Ear style',
   '无耳朵':'No ears',
-  '硅胶球':'Silicone ball',
+  'Crush80硅胶球':'Crush80 Silicone Ball',
   'T 型耳':'T-shaped ear',
   '耳朵位置':'Ear sides',
   '上下两边':'Top and bottom',

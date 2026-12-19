@@ -199,18 +199,18 @@ try {
   await p.reload();
   assert.equal(await loc('.subtitle').textContent(),'Keyboard Drawing Generator');
   assert.deepEqual(await loc('[data-cfg=earStyle] option').allTextContents(),
-    ['No ears','Silicone ball','T-shaped ear']);
+    ['No ears','Crush80 Silicone Ball','T-shaped ear']);
   await click('[data-layer=pcb]');
   await p.waitForFunction(()=>document.querySelector('#settings [data-section=pcb] h2')?.textContent==='PCB Outline');
   assert.deepEqual(await loc('[data-cfg=pcbEarStyle] option').allTextContents(),
-    ['No ears','Silicone ball','T-shaped ear']);
+    ['No ears','Crush80 Silicone Ball','T-shaped ear']);
   await click('#language');
   assert.equal(await loc('.subtitle').textContent(),'键盘图纸生成器');
   assert.equal(await loc('#settings [data-section=pcb] h2').textContent(),'PCB板框');
   await click('[data-layer=plate]');
   assert.doesNotMatch(await loc('body').textContent(),/参考\s*(?:DXF|DWG)/i);
   assert.deepEqual(await loc('[data-cfg=earStyle] option').allTextContents(),
-    ['无耳朵','硅胶球','T 型耳']);
+    ['无耳朵','Crush80硅胶球','T 型耳']);
   await loc('[data-cfg=earStyle]').selectOption('gasket');
   assert.equal(await loc('[data-cfg=earCount]').inputValue(),'4');
   assert.equal(await loc('[data-cfg=earSpacing]').inputValue(),'0');
