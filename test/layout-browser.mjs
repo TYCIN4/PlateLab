@@ -87,6 +87,11 @@ try{
   assert.equal(Number(await field('x').inputValue()),arrowStart+.25);
   await page.keyboard.press('ArrowLeft');
   assert.equal(Number(await field('x').inputValue()),arrowStart);
+  await field('x').focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(Number(await field('x').inputValue()),arrowStart+.25);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(Number(await field('x').inputValue()),arrowStart);
   await change('labels.0','Custom');
   await change('labels.10','A&B');
   assert.equal(await loc('[data-cap="1"] text').last().textContent(),'A&B');
