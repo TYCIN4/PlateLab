@@ -1106,3 +1106,57 @@ test('base foam can be plain or use magnetic connector and custom areas',()=>{
   assert.deepEqual([dw[4].center.x,dw[4].center.y],[88,-14]);
   assert.deepEqual(g.cuts.map(c=>c.kind),['magnet','custom','custom','custom']);
 });
+test('custom edge openings remove thin walls and join perpendicular edges with tangent arcs',()=>{
+  const makeEdge=(area,values={})=>make('["A"]',{
+    magnet:false,baseController:false,areaEdgeMerge:true,areaEdgeR:1,...values
+  }, {},'base',[area]);
+  const circle=(side)=>{
+    const near=3,far=16.05,mid=9.525;
+    const [x,y]={
+      top:[mid,near],bottom:[mid,far],left:[near,mid],right:[far,mid]
+    }[side];
+    return {shape:'circle',areaX:x,areaY:y,areaW:4,areaH:4,areaR:1,areaAngle:0};
+  };
+  for(const side of ['top','bottom','left','right']){
+    const area=circle(side),g=makeEdge(area);
+    assert.deepEqual(g.areaEdgeStats,{opened:1,blocked:0});
+    assert.equal(g.cuts.some(c=>c.kind==='custom'),false);
+    assert.match(g.warnings[0],/板边薄壁已消除 1 处.*R1 mm/);
+    assert.equal(modelShapes(g).length,1);
+  }
+
+  const area=circle('top'),g=makeEdge(area);
+  const arcs=g.frame.points.flatMap(([x,y,b],i)=>{
+    if(!b)return [];
+    const [u,v]=g.frame.points[(i+1)%g.frame.points.length];
+    const k=(1-b*b)/(4*b);
+    const cx=(x+u)/2-(v-y)*k,cy=(y+v)/2+(u-x)*k;
+    return [{x,y,u,v,cx,cy,r:Math.hypot(x-cx,y-cy),sweep:4*Math.atan(b)}];
+  });
+  const mouth=arcs.filter(a=>Math.abs(a.r-1)<1e-6 &&
+    Math.abs(Math.abs(a.sweep)-Math.PI/2)<1e-6 &&
+    (Math.abs(a.cx-6.525)<1e-6 || Math.abs(a.cx-12.525)<1e-6));
+  assert.equal(mouth.length,2);
+  for(const arc of mouth){
+    const endpoints=[[arc.x,arc.y],[arc.u,arc.v]];
+    assert.ok(endpoints.some(([x,y])=>Math.abs(y)<1e-6));
+    assert.ok(endpoints.some(([x,y])=>Math.abs(x-arc.cx)<1e-6));
+    assert.ok(Math.abs(arc.cy-1)<1e-6);
+  }
+  for(const cad of [new DxfParser().parseSync(dxf(g)),readDwg(dwg(g))]){
+    const frameCad=cad.entities.find(c=>c.layer==='FRAME');
+    assert.equal(frameCad.vertices.filter(v=>v.bulge).length,arcs.length);
+  }
+  assert.equal(step([{drawing:g,thickness:1,z:0,color:'#114422'}]).match(/MANIFOLD_SOLID_BREP\(/g).length,1);
+
+  const safe=makeEdge({...area,areaY:3.2});
+  assert.deepEqual(safe.areaEdgeStats,{opened:0,blocked:0});
+  assert.equal(safe.cuts.filter(c=>c.kind==='custom').length,1);
+  assert.equal(safe.frame.points.length,8);
+
+  const corner=makeEdge({...area,areaX:3,areaY:3});
+  assert.deepEqual(corner.areaEdgeStats,{opened:0,blocked:1});
+  assert.match(corner.warnings[0],/没有足够的垂直直边/);
+  assert.equal(corner.frame.points.length,8);
+  assert.equal(corner.cuts.filter(c=>c.kind==='custom').length,1);
+});

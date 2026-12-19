@@ -252,6 +252,14 @@ function renderMergeInfo() {
     const mode=doc.cfg.slotMode==='dwg'?'自动联排':'已生成';
     slots.textContent=`${mode} ${count} 条 · 跳过 ${skipped} 处`;
   }
+  const areaEdge=$('#areaEdgeInfo');
+  if(areaEdge){
+    const {opened=0,blocked=0}=g.areaEdgeStats??{};
+    areaEdge.classList.toggle('error',blocked>0);
+    areaEdge.textContent=opened||blocked?
+      `已消除 ${opened} 处薄壁${blocked?` · ${blocked} 处圆弧空间不足`:''} · 相切弧 R${f(doc.cfg.areaEdgeR)} mm`:
+      '未检测到自定义槽与板边之间的薄壁';
+  }
 }
 function renderPanel() {
   panel.hidden=selected===null;
@@ -364,8 +372,12 @@ function resetSection(name) {
     showReset($(`[data-reset-section="${name}"]`));
   }
   if(name==='areas') {
-    dialog('重置自定义开槽区',`清空${layers[doc.layer]}的 ${areas().length} 个自定义槽？其他图层不受影响。`,
-      '清空开槽',()=>{areas().length=0;finish();});
+    dialog('重置自定义开槽区',`清空${layers[doc.layer]}的 ${areas().length} 个自定义槽，并恢复板边薄壁检测的默认设置？其他图层不受影响。`,
+      '清空开槽',()=>{
+        areas().length=0;
+        Object.assign(doc.cfg,sectionDefaults.areas);
+        finish();
+      });
     return;
   }
   Object.assign(doc.cfg,sectionDefaults[name]);

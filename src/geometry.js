@@ -3,6 +3,7 @@ import { mergeContacts } from './contacts.js';
 import { presets,presetFor,powerKey,rotaryKey } from './layout.js';
 import { joinSocketOpenings,mergeThinWalls } from './foam.js';
 import { adaptiveSlots } from './slots.js';
+import { openBoardEdges } from './edge-areas.js';
 
 export const modelLayers = {
   plate:'定位板', foam:'填充棉', pad:'轴下垫', pcb:'PCB', socket:'轴座棉', base:'底棉'
@@ -27,6 +28,7 @@ function undersideDefaults(layer) {
   };
 }
 export const sectionDefaults = {
+  areas:{areaEdgeMerge:false,areaEdgeR:1},
   frame:{
     edgeL:0,edgeR:0,edgeT:0,edgeB:0,lockEdge:true,corner:2,
     origin:'tl',ox:0,oy:0,detail:true,notch:true,extraNotch:false,
@@ -294,7 +296,11 @@ export function drawing(layout,cfg,layer,areas=[]) {
   const notchKey=abovePCB?(dwg?'notch':'extraNotch'):null;
   const notch=notchKey && cfg[notchKey] &&
     {x:w-cfg.notchDepth,y:anchors.notchY+cfg.notchY};
-  const {frame,notchX,corner}=individual?{frame:null}:boardFrame(w,h,cfg,notch,layer==='plate',warnings);
+  let {frame,notchX,corner}=individual?{frame:null}:boardFrame(w,h,cfg,notch,layer==='plate',warnings);
+  const areaCuts=areas.map(areaCut);
+  const edgeResult=frame && cfg.areaEdgeMerge?
+    openBoardEdges(frame,areaCuts,cfg,warnings):{frame,opened:new Set(),blocked:new Set()};
+  frame=edgeResult.frame;
   const boundary=notchX<w?outline(frame):null;
   const omitted=new Set();
   // PCB underside openings use CAD axes at the top-left of the board.
@@ -415,7 +421,7 @@ export function drawing(layout,cfg,layer,areas=[]) {
   }
   if(foamHoles.length)cuts.push(...mergeThinWalls(foamHoles,cfg.minWall,warnings));
   let autoCuts=cuts.length;
-  cuts.push(...areas.map(areaCut));
+  cuts.push(...areaCuts.filter(cut=>!edgeResult.opened.has(cut.areaIndex)));
   let slotStats;
   if(layer==='plate' && keys.some(k=>k.flex)){
     const stock=boundary && cfg.slotMode==='dwg'?boardFrame(w,h,cfg,null,false,warnings).frame:frame;
@@ -436,7 +442,8 @@ export function drawing(layout,cfg,layer,areas=[]) {
   if(contactStats?.thin)warnings.add(`旋风轴触点最薄处 ${contactStats.wall.toFixed(3)} mm，低于 ${cfg.contactWall} mm`);
   if (!cuts.length && !frame) warnings.add('没有可导出的轮廓');
   return {...layout,layer,cuts,frame,notchKey,openings,areas,autoCuts,slotStats,contactStats,warnings:[...warnings],
-    collisions,automaticCollisions,foamHoleCount:foamHoles.length};
+    collisions,automaticCollisions,foamHoleCount:foamHoles.length,
+    areaEdgeStats:{opened:edgeResult.opened.size,blocked:edgeResult.blocked.size}};
 }
 
 // Polygon samples for checks and 3D meshes. The cutting files retain exact arcs.

@@ -58,7 +58,7 @@ export const limits={
   powerW:[.1,150,.1],powerH:[.1,150,.1],powerR:[0,75,.05],powerX:[-50000,50000,.1],powerY:[-50000,50000,.1],
   ...Object.assign({},...Object.values(undersideKeys).flatMap(keys=>Object.values(keys).map(openingLimits))),
   areaX:[-50000,50000,.1],areaY:[-50000,50000,.1],areaW:[.1,2000,.1],areaH:[.1,2000,.1],
-  areaR:[0,1000,.1],areaAngle:[-360,360,1]
+  areaR:[0,1000,.1],areaAngle:[-360,360,1],areaEdgeR:[.1,20,.1]
 };
 export const options={
   origin:{tl:'板框左上角',tr:'板框右上角',center:'板框中心',bl:'板框左下角',br:'板框右下角',custom:'自定义坐标'},
@@ -125,7 +125,7 @@ const dir=(key,isUp,vertical=false)=>`<div class="segment ${vertical?'vertical':
 }</div>`;
 const resetNotes={
   frame:'各图层共用板框',switch:'含联动轴距、开关键槽和单键开槽设置',stabs:'含单键卫星轴设置',
-  foam:'含联动轴距和开关键槽',socket:'含联动轴距和轴座翻转',pad:'含联动轴距、开关键槽和轴座翻转',areas:'仅清空当前图层的自定义槽',
+  foam:'含联动轴距和开关键槽',socket:'含联动轴距和轴座翻转',pad:'含联动轴距、开关键槽和轴座翻转',areas:'清空当前图层的自定义槽，并重置板边薄壁检测',
   model:'各层厚度、颜色、可见性和分解间距'
 };
 function section(name,symbol,heading,body,closed,extra='',disableReset=false) {
@@ -233,7 +233,12 @@ export function controls(c,layer,closed,g) {
       (c.cornerNotch?pair(c,'右上角尺寸','cornerNotchW','cornerNotchH',null,'宽','高','从板框右上角向左、向下，单位 mm')+
         numberRow(c,'cornerNotchR','右上角圆角'):''):''),closed,
     `<button class="edge-lock ${c.lockEdge?'on':''}" data-toggle="lockEdge" title="切换统一或分边设置" aria-label="四边联动" aria-pressed="${c.lockEdge}">${icon(c.lockEdge?'link':'unlink')}<span>${c.lockEdge?'四边联动':'独立四边'}</span></button>`);
-  return frame+settings+section('areas','areas','自定义开槽区',areaTools(g.areas),closed,'',!g.areas.length);
+  const areaEdge=row('板边开槽薄壁检测',toggle('areaEdgeMerge',c.areaEdgeMerge,'检测并消除自定义槽与外板边之间的薄壁'),
+    '自定义槽距板边小于最小留筋时，将槽打通到板边并生成相切圆弧')+
+    (c.areaEdgeMerge?numberRow(c,'areaEdgeR','过渡圆弧半径',
+      '圆弧同时与直板边及槽的垂直边相切，单位 mm')+
+      '<output id="areaEdgeInfo" aria-live="polite"></output>':'');
+  return frame+settings+section('areas','areas','自定义开槽区',areaEdge+areaTools(g.areas),closed,'',!g.areas.length);
 }
 
 export const shapes={rect:'圆角矩形',slot:'长圆槽',circle:'圆形'};
