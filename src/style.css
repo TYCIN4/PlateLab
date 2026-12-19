@@ -292,6 +292,10 @@ footer{background:var(--canvas);border-top:1px solid var(--border);height:37px;f
 footer span{gap:8px}
 footer .icon{width:15px;height:15px;color:var(--dim)}
 #credit{height:24px;padding:0 9px;border:1px solid #36b8a7;border-radius:5px;background:#0b665c;color:#f3fffc;font-weight:700;white-space:nowrap}
+.repo-link{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:26px;padding:0 8px;border:1px solid #d7e0e5;border-radius:6px;color:#566570;text-decoration:none;font-size:12px;font-weight:600;white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
+.repo-link:hover{background:#eef5f5;border-color:#b9c8cf;color:var(--teal)}
+.repo-link:focus-visible{outline:2px solid #13b49f;outline-offset:1px}
+.repo-link .icon{width:15px;height:15px;color:currentColor}
 #coords{font-family:var(--mono);white-space:pre}
 #warnings{position:absolute;top:74px;left:22px;color:#ffd58d;background:#493721;font-size:12px;height:30px;max-width:calc(100% - 44px);white-space:normal}
 #warnings:hover{color:white;background:#6e5026}
@@ -389,6 +393,7 @@ dialog.wide{width:min(780px,94vw)}
   footer{height:27px;justify-content:space-around;font-size:11px;gap:1px;padding:0 6px}
   footer .push{display:none}footer span{gap:4px}footer .icon{width:12px}
   #credit{height:20px;padding:0 5px;font-size:10px}
+  .repo-link{width:26px;min-width:26px;height:24px;padding:0}.repo-link span{display:none}
   #keyPanel,#keyPanel.left{position:fixed;top:calc(54px + clamp(295px,45dvh,440px));right:0;left:0;width:100%;bottom:0;max-height:none;border-radius:0;z-index:2}
   body.focus #keyPanel,body.focus #keyPanel.left{position:absolute;top:48px;bottom:auto;right:10px;left:auto;max-height:calc(100% - 96px);width:min(252px,90%)}
   .source{padding-top:14px}#raw{height:79px;margin-top:8px}
@@ -406,6 +411,7 @@ dialog.wide{width:min(780px,94vw)}
   .brand{font-size:16px}.brand svg{width:22px}.actions button{min-width:25px}.actions .primary{padding:0 6px}
   nav .icon,#legend,footer .icon{display:none}.layerbar{padding:0 8px}
   footer #stabs,footer #stabs+.separator{display:none}
+  footer .repo-link .icon{display:block}
 }
 @media(max-height:620px) and (max-width:760px){
   body:not(.focus) main{display:flex;flex-direction:column-reverse;overflow:auto}
