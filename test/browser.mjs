@@ -198,20 +198,37 @@ try {
   assert.equal(await loc('#language span').textContent(),'中文');
   await p.reload();
   assert.equal(await loc('.subtitle').textContent(),'Keyboard Drawing Generator');
+  assert.deepEqual(await loc('[data-cfg=earStyle] option').allTextContents(),
+    ['No ears','Silicone ball','T-shaped ear']);
   await click('[data-layer=pcb]');
   await p.waitForFunction(()=>document.querySelector('#settings [data-section=pcb] h2')?.textContent==='PCB Outline');
+  assert.deepEqual(await loc('[data-cfg=pcbEarStyle] option').allTextContents(),
+    ['No ears','Silicone ball','T-shaped ear']);
   await click('#language');
   assert.equal(await loc('.subtitle').textContent(),'键盘图纸生成器');
   assert.equal(await loc('#settings [data-section=pcb] h2').textContent(),'PCB板框');
   await click('[data-layer=plate]');
+  assert.doesNotMatch(await loc('body').textContent(),/参考\s*(?:DXF|DWG)/i);
   assert.deepEqual(await loc('[data-cfg=earStyle] option').allTextContents(),
-    ['无耳朵','Gasket 弹扣耳','T 型耳']);
+    ['无耳朵','硅胶球','T 型耳']);
   await loc('[data-cfg=earStyle]').selectOption('gasket');
   assert.equal(await loc('[data-cfg=earCount]').inputValue(),'4');
+  assert.equal(await loc('[data-cfg=earSpacing]').inputValue(),'0');
   assert.equal((await loc('[data-cfg=earCount]').locator('xpath=ancestor::div[contains(@class,"number")][1]').textContent()).replace('4','').trim(),'');
   assert.equal(await loc('[data-cfg=earDepth]').inputValue(),'4.9');
+  assert.deepEqual(await loc('[data-cfg=earSides] option').allTextContents(),['上下两边','四边']);
   await loc('[data-cfg=earStyle]').selectOption('t');
-  assert.equal(await loc('[data-cfg=earWidth]').inputValue(),'8');
+  assert.equal(await loc('[data-cfg=earWidth]').inputValue(),'20');
+  assert.equal(await loc('[data-cfg=earHeight]').inputValue(),'3');
+  await shot('ears-plate-t-default');
+  const teeFrame=await loc('.frame').getAttribute('d');
+  await loc('[data-cfg=earSpacing]').fill('80');
+  await loc('[data-cfg=earSpacing]').blur();
+  await p.waitForFunction(before=>document.querySelector('.frame').getAttribute('d')!==before,teeFrame);
+  await shot('ears-plate-t-spacing');
+  await loc('[data-cfg=earSpacing]').fill('0');
+  await loc('[data-cfg=earSpacing]').blur();
+  await p.waitForFunction(before=>document.querySelector('.frame').getAttribute('d')===before,teeFrame);
   await loc('[data-cfg=earPlacement]').selectOption('custom');
   assert.match(await loc('[data-cfg=earTopPositions]').inputValue(),/^25\.93125, 126\.53125, 221\.13125, 321\.73125$/);
   await loc('[data-cfg=earTopPositions]').fill('40, 120, 260');
@@ -745,19 +762,36 @@ try {
     if(layer==='socket')await checkController(layer,294.5,-51.5);
     else if(layer==='base')assert.equal(await count('.controller.cut'),0);
     else if(layer==='pcb'){
-      assert.equal(await loc('[data-toggle=pcbEars]').getAttribute('aria-checked'),'true');
       assert.equal(await loc('[data-toggle=pcbCuts]').getAttribute('aria-checked'),'true');
       assert.equal(await loc('[data-cfg=pcbSlotSize]').inputValue(),'14');
-      assert.match(await loc('#size').textContent(),/347\.6625 × 128\.8625 mm/);
+      assert.equal(await loc('[data-cfg=pcbEarStyle]').inputValue(),'none');
+      assert.equal(await loc('[data-cfg=pcbMagnetW]').inputValue(),'18');
+      assert.equal(await loc('[data-cfg=pcbMagnetH]').inputValue(),'4');
+      assert.match(await loc('#size').textContent(),/347\.6625 × 119\.0625 mm/);
       assert.match(await loc('#legend').textContent(),/板框.*方形轴槽.*磁吸接口.*开关键槽/);
       assert.doesNotMatch(await loc('#legend').textContent(),/undefined/);
-      const ears=await loc('.frame').getAttribute('d');
-      await click('[data-toggle=pcbEars]');
-      assert.notEqual(await loc('.frame').getAttribute('d'),ears);
-      assert.match(await loc('#size').textContent(),/347\.6625 × 119\.0625 mm/);
-      await click('[data-toggle=pcbEars]');
-      assert.equal(await loc('.frame').getAttribute('d'),ears);
-      assert.match(await loc('#size').textContent(),/347\.6625 × 128\.8625 mm/);
+      const plainPcb=await loc('.frame').getAttribute('d');
+      await shot('ears-pcb-none');
+      await loc('[data-cfg=pcbEarStyle]').selectOption('gasket');
+      await p.waitForFunction(()=>/128\.8625/.test(document.querySelector('#size').textContent));
+      assert.notEqual(await loc('.frame').getAttribute('d'),plainPcb);
+      await shot('ears-pcb-gasket');
+      assert.equal(await loc('[data-cfg=pcbEarCount]').inputValue(),'4');
+      assert.equal(await loc('[data-cfg=pcbEarSpacing]').inputValue(),'0');
+      await loc('[data-cfg=pcbEarStyle]').selectOption('t');
+      assert.equal(await loc('[data-cfg=pcbEarWidth]').inputValue(),'20');
+      assert.equal(await loc('[data-cfg=pcbEarHeight]').inputValue(),'3');
+      await loc('[data-cfg=pcbEarWidth]').fill('32');
+      await loc('[data-cfg=pcbEarWidth]').blur();
+      await loc('[data-cfg=pcbEarHeight]').fill('6');
+      await loc('[data-cfg=pcbEarHeight]').blur();
+      await click('[data-reset-section=pcbEars]');
+      assert.equal(await loc('[data-cfg=pcbEarStyle]').inputValue(),'none');
+      await loc('[data-cfg=pcbEarStyle]').selectOption('t');
+      assert.equal(await loc('[data-cfg=pcbEarWidth]').inputValue(),'20');
+      assert.equal(await loc('[data-cfg=pcbEarHeight]').inputValue(),'3');
+      await loc('[data-cfg=pcbEarStyle]').selectOption('none');
+      await p.waitForFunction(before=>document.querySelector('.frame').getAttribute('d')===before,plainPcb);
       await click('[data-toggle=pcbCuts]');
       assert.equal(await count('#art .cut'),0);
       assert.doesNotMatch(await loc('#legend').textContent(),/方形轴槽/);
@@ -908,7 +942,7 @@ try {
     }
     const image=Buffer.from(bundleFiles[`测试整套-${layer}.png`]);
     assert.equal(image.readUInt32BE(16),Math.round(347.6625*150/25.4));
-    assert.equal(image.readUInt32BE(20),Math.round((layer==='PCB板框'?128.8625:119.0625)*150/25.4));
+    assert.equal(image.readUInt32BE(20),Math.round(119.0625*150/25.4));
   }
   await click('[data-layer=base]');
   const frameBox=await loc('.frame').boundingBox();

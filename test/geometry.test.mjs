@@ -17,6 +17,20 @@ function make(raw=sample,values={},edits={},layer='plate',areas=[]){
   const cfg={...defaults,...values};
   return drawing(arrange(parseLayout(raw),cfg,edits),cfg,layer,areas);
 }
+function earCenters(d,side='top'){
+  const points=d.frame.points.filter(([,y])=>side==='top'?y<d.bounds.t+.45:y>d.bounds.b-.45)
+    .map(([x])=>x).sort((a,b)=>a-b);
+  const groups=[];
+  for(const x of points){
+    if(!groups.length || x-groups.at(-1).at(-1)>10)groups.push([x]);
+    else groups.at(-1).push(x);
+  }
+  return groups.map(group=>group.reduce((sum,x)=>sum+x,0)/group.length);
+}
+function assertCenters(actual,expected){
+  assert.equal(actual.length,expected.length);
+  actual.forEach((value,index)=>assert.ok(Math.abs(value-expected[index])<1e-6,`${value} != ${expected[index]}`));
+}
 test('STEP exports analytic surfaces at the drawing origin and clips overlapping openings',()=>{
   const part=drawing=>step([{drawing,thickness:2,z:0,color:'#114422'}]);
   const cfg={origin:'custom',ox:3.25,oy:4.5,magnet:false};
@@ -36,8 +50,7 @@ test('3D meshes use through-cuts, independent pads and clipped custom holes',()=
     const g=make(sample,{}, {},layer);
     const mesh=modelGeometry(g);
     assert.equal(mesh.parameters.shapes.length,1);
-    // The default PCB magnet opening slightly overlaps one square positioning slot.
-    assert.equal(mesh.parameters.shapes[0].holes.length,layer==='pcb'?g.cuts.length-1:g.cuts.length);
+    assert.equal(mesh.parameters.shapes[0].holes.length,g.cuts.length);
     mesh.computeBoundingBox();
     const {min,max}=mesh.boundingBox;
     const {l,t,r,b}=g.bounds;
@@ -58,7 +71,7 @@ test('PCB板框 generates optional square layout slots plus magnet and power pos
   assert.deepEqual(Object.keys(layers),['plate','foam','pad','pcb','socket','base']);
   assert.equal(defaults.pcbThickness,1.2);
   const raw='[{r:25},"A","B","C"]',edits={0:{reverse:true},1:{open:false}};
-  const pcb=make(raw,{padType:'single',legs:false,pinD:4,centerD:6,magnet:false,powerSlot:false},edits,'pcb');
+  const pcb=make(raw,{padType:'single',legs:false,pinD:4,centerD:6,pcbMagnet:false,powerSlot:false},edits,'pcb');
   assert.ok(pcb.frame);
   assert.equal(pcb.cuts.length,2);
   assert.ok(pcb.cuts.every(c=>c.kind==='pcbslot' && c.points.length===4 && c.points.every(p=>!p[2])));
@@ -66,23 +79,28 @@ test('PCB板框 generates optional square layout slots plus magnet and power pos
   assert.ok(pcb.cuts[0].points.every(([x,y])=>Math.abs(Math.hypot(x-cx,y-cy)-7*Math.SQRT2)<1e-6));
   assert.equal(modelShapes(pcb)[0].holes.length,2);
   assert.deepEqual(pcb.warnings,[]);
-  const plain=make(raw,{pcbCuts:false,pcbEars:false},edits,'pcb');
+  const plain=make(raw,{pcbCuts:false},edits,'pcb');
   assert.equal(plain.frame.points.length,8);
   assert.deepEqual(plain.cuts,[]);
-  const reference=make(sample,{},{},'pcb');
-  assert.deepEqual(reference.cuts.reduce((count,cut)=>(count[cut.kind]=(count[cut.kind]??0)+1,count),{}),
+  const positioned=make(sample,{},{},'pcb');
+  assert.deepEqual(positioned.cuts.reduce((count,cut)=>(count[cut.kind]=(count[cut.kind]??0)+1,count),{}),
     {pcbslot:90,magnet:1,power:1});
-  assert.deepEqual(reference.warnings,[]);
-  for(const cad of [new DxfParser().parseSync(dxf(reference)),readDwg(dwg(reference))]){
+  assert.deepEqual(positioned.warnings,[]);
+  const magnet=positioned.cuts.find(cut=>cut.kind==='magnet');
+  const mx=magnet.points.map(point=>point[0]),my=magnet.points.map(point=>point[1]);
+  assert.ok(Math.abs(Math.max(...mx)-Math.min(...mx)-18)<1e-6);
+  assert.ok(Math.abs(Math.max(...my)-Math.min(...my)-4)<1e-6);
+  assert.equal(modelShapes(positioned)[0].holes.length,positioned.cuts.length);
+  for(const cad of [new DxfParser().parseSync(dxf(positioned)),readDwg(dwg(positioned))]){
     for(const [layer,count] of [['PCBSLOT',90],['MAGNET',1],['POWER',1]])
       assert.equal(cad.entities.filter(e=>e.layer===layer).length,count);
   }
 });
-test('PCB reproduces the reference gasket ears and keeps them independently switchable',()=>{
-  const plain=make(sample,{pcbEars:false,pcbCuts:false}, {},'pcb');
+test('PCB ears default off and use the same square or snap profile controls',()=>{
+  const plain=make(sample,{pcbCuts:false}, {},'pcb');
   assert.equal(plain.frame.points.length,8);
   assert.deepEqual(plain.bounds,{l:0,t:0,r:347.6625,b:119.0625});
-  const ears=make(sample,{pcbCuts:false}, {},'pcb');
+  const ears=make(sample,{pcbCuts:false,pcbEarStyle:'gasket'}, {},'pcb');
   assert.equal(ears.frame.points.length,136);
   assert.equal(ears.frame.points.filter(point=>point[2]).length,76);
   assert.ok(Math.abs(ears.bounds.t+4.9)<1e-6);
@@ -91,8 +109,20 @@ test('PCB reproduces the reference gasket ears and keeps them independently swit
   assert.match(svg(ears),/width="347\.6625mm" height="128\.8625mm" viewBox="0 -4\.9 347\.6625 128\.8625"/);
   assert.match(dxf(ears),/\$EXTMIN\s+10\s+0(?:\.0+)?\s+20\s+-123\.9625/);
   assert.equal(modelShapes(ears)[0].holes.length,ears.cuts.length);
+  assertCenters(earCenters(ears),[25.93125,126.53125,221.13125,321.73125]);
+  const custom=make(sample,{
+    pcbCuts:false,pcbEarStyle:'gasket',pcbEarPlacement:'custom',
+    pcbEarTopPositions:'50, 120',pcbEarBottomPositions:'200'
+  }, {},'pcb');
+  assertCenters(earCenters(custom),[50,120]);
+  assertCenters(earCenters(custom,'bottom'),[200]);
+  const tee=make(sample,{pcbCuts:false,pcbEarStyle:'t',pcbEarCount:1}, {},'pcb');
+  assert.equal(defaults.pcbEarWidth,20);
+  assert.equal(defaults.pcbEarHeight,3);
+  const taller=make(sample,{pcbCuts:false,pcbEarStyle:'t',pcbEarCount:1,pcbEarHeight:6}, {},'pcb');
+  assert.notDeepEqual(taller.frame.points,tee.frame.points);
 });
-test('plate ears support reference gasket and T styles with fully custom side positions',()=>{
+test('plate ears support gasket and T styles with spacing and custom side positions',()=>{
   const makeEar=values=>make(sample,{earStyle:'gasket',...values});
   const none=makeEar({earStyle:'none'});
   assert.equal(none.frame.points.length,16);
@@ -100,10 +130,18 @@ test('plate ears support reference gasket and T styles with fully custom side po
   const gasket=makeEar({earSides:'topBottom'});
   assert.equal(gasket.frame.points.length,144);
   assert.ok(Math.abs(gasket.bounds.t+4.9)<1e-6 && Math.abs(gasket.bounds.b-123.9625)<1e-6);
-  const tee=makeEar({earStyle:'t',earSides:'leftRight',earCount:3,earWidth:8});
+  const tee=makeEar({earStyle:'t',earSides:'topBottom',earCount:1});
   assert.deepEqual(tee.cuts.filter(c=>c.kind==='ear'),[],'T ears never drill mounting holes');
-  assert.ok(Math.abs(tee.bounds.l+4.9)<1e-6 && Math.abs(tee.bounds.r-352.5625)<1e-6);
+  assert.equal(defaults.earWidth,20);
+  assert.equal(defaults.earHeight,3);
+  assert.ok(Math.abs(tee.bounds.t+4.9)<1e-6 && Math.abs(tee.bounds.b-123.9625)<1e-6);
   assert.ok(tee.frame.points.length>16);
+  const tall=makeEar({earStyle:'t',earSides:'topBottom',earCount:1,earHeight:6});
+  assert.notDeepEqual(tall.frame.points,tee.frame.points);
+  const spaced=makeEar({earSpacing:80});
+  assertCenters(earCenters(spaced),[53.83125,133.83125,213.83125,293.83125]);
+  const pcb=make(sample,{pcbCuts:false,pcbEarStyle:'gasket',pcbEarSpacing:80}, {},'pcb');
+  assertCenters(earCenters(pcb),earCenters(spaced));
   const custom=makeEar({
     earStyle:'t',earPlacement:'custom',earSides:'topBottom',
     earTopPositions:'50, 120',earBottomPositions:'200',
@@ -156,7 +194,7 @@ test('98-key split numpad uses the supplied rows, vertical Enter and adaptive cu
   for(const layer of Object.keys(layers)){
     const d=make(raw,{}, {},layer);
     assert.deepEqual(d.warnings,[]);
-    assert.equal(d.frame.points.length,layer==='pcb'?136:8);
+    assert.equal(d.frame.points.length,8);
   }
   const cad=readDwg(dwg(g));
   assert.equal(cad.entities.filter(e=>e.layer==='JOINED').length,7);

@@ -13,8 +13,13 @@ export const layers={...modelLayers};
 const pitchDefaults={pitchX:19.05,pitchY:19.05,lockPitch:true};
 const orientationDefaults={reverse:false};
 const powerDefaults={powerSlot:true,extraPower:false,powerW:5,powerH:9,powerR:.85,powerX:0,powerY:0};
+const earDefaults=prefix=>({
+  [prefix+'Style']:'none',[prefix+'Sides']:'topBottom',[prefix+'Placement']:'auto',
+  [prefix+'Count']:4,[prefix+'Spacing']:0,[prefix+'Depth']:4.9,[prefix+'Width']:20,[prefix+'Height']:3,
+  [prefix+'TopPositions']:'',[prefix+'BottomPositions']:'',[prefix+'LeftPositions']:'',[prefix+'RightPositions']:''
+});
 export const undersideKeys={
-  pcb:{magnet:'magnet'},
+  pcb:{magnet:'pcbMagnet'},
   socket:{magnet:'socketMagnet',controller:'socketController'},
   base:{magnet:'magnet',controller:'baseController'}
 };
@@ -30,10 +35,8 @@ function undersideDefaults(layer) {
 }
 export const sectionDefaults = {
   areas:{areaEdgeMerge:false,areaEdgeWall:1.2,areaEdgeR:1},
-  ears:{
-    earStyle:'none',earSides:'topBottom',earPlacement:'auto',earCount:4,earDepth:4.9,earWidth:8,
-    earTopPositions:'',earBottomPositions:'',earLeftPositions:'',earRightPositions:''
-  },
+  ears:earDefaults('ear'),
+  pcbEars:earDefaults('pcbEar'),
   frame:{
     edgeL:0,edgeR:0,edgeT:0,edgeB:0,lockEdge:true,corner:2,
     origin:'tl',ox:0,oy:0,detail:true,notch:true,extraNotch:false,
@@ -56,7 +59,10 @@ export const sectionDefaults = {
     // Estimated from the PLAY image using the locating holes as a scale.
     rotaryContacts:true,contactD:1.9,contactWall:1,contactPitch:6.8,contactY1:1.5,contactY2:4
   },
-  pcb:{pcbEars:true,pcbCuts:true,pcbSlotSize:14},
+  pcb:{
+    pcbCuts:true,pcbSlotSize:14,
+    pcbMagnet:true,pcbMagnetW:18,pcbMagnetH:4,pcbMagnetR:2,pcbMagnetX:173.83,pcbMagnetY:-20,pcbMagnetAngle:0
+  },
   socket:{
     ...pitchDefaults,...orientationDefaults,...undersideDefaults('socket'),
     socketModel:'CPG151101S11-16',socketGap:.5,stemD:5.4,

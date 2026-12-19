@@ -59,15 +59,17 @@ export const limits={
   ...Object.assign({},...Object.values(undersideKeys).flatMap(keys=>Object.values(keys).map(openingLimits))),
   areaX:[-50000,50000,.1],areaY:[-50000,50000,.1],areaW:[.1,2000,.1],areaH:[.1,2000,.1],
   areaR:[0,1000,.1],areaAngle:[-360,360,1],areaWall:[.1,20,.1],areaEdgeWall:[.1,20,.1],areaEdgeR:[.1,20,.1],
-  earCount:[1,8,1],earDepth:[3.8,20,.1],earWidth:[3,30,.1],
+  earCount:[1,8,1],earSpacing:[0,1000,.1],earDepth:[3.8,20,.1],earWidth:[3,60,.1],earHeight:[1,30,.1],
+  pcbEarCount:[1,8,1],pcbEarSpacing:[0,1000,.1],pcbEarDepth:[3.8,20,.1],
+  pcbEarWidth:[3,60,.1],pcbEarHeight:[1,30,.1],
   pcbSlotSize:[4,30,.1]
 };
 export const options={
   origin:{tl:'板框左上角',tr:'板框右上角',center:'板框中心',bl:'板框左下角',br:'板框右下角',custom:'自定义坐标'},
   socketModel:{'CPG151101S11-16':'CPG151101S11-16',custom:'自定义矩形'},padType:{sheet:'整板',single:'独立单键'},
-  earStyle:{none:'无耳朵',gasket:'Gasket 弹扣耳',t:'T 型耳'},
-  earSides:{topBottom:'上下两边',leftRight:'左右两边',all:'四边'},
-  earPlacement:{auto:'自动均布',custom:'自定义位置'},
+  earStyle:{none:'无耳朵',gasket:'硅胶球',t:'T 型耳'},
+  earSides:{topBottom:'上下两边',all:'四边'},
+  earPlacement:{auto:'均匀布置',custom:'自定义位置'},
   stabProfile:{
     dwg:'公差宽松版',
     gateron:'佳达隆 KS-51 官方版',
@@ -83,7 +85,7 @@ const profilePitch={dwg:23.8,gateron:23.8,cherry2000:23.876,cherry2006:23.8,ttc3
 const profileNotes={
   dwg:'外形接近 Cherry MX 2006 公制版，连通槽宽 4.6 mm',
   gateron:'佳达隆 KS-51 钢板卫星轴，连通槽宽按图比例估算为 5.2 mm',
-  cherry2000:'Cherry MX 2000 英制开孔，2U 中心距自动设为 23.876 mm；关键直边与对比图.dxf一致',
+  cherry2000:'Cherry MX 2000 英制开孔，2U 中心距自动设为 23.876 mm；关键直边与实测轮廓一致',
   cherry2006:'Cherry MX 2006 公制开孔，2U 中心距自动设为 23.8 mm',
   ttc35:'TTC 官网未公开定位板开孔图；暂按 Cherry MX 2006 公制 MX 兼容基准，投产前用实物或供应商 2D 图核对',
   ttc40:'TTC Golden Pink（金粉）适配 3.6～4 mm 键程；官网未公开开孔图，暂按 Cherry MX 2006 公制兼容基准',
@@ -134,7 +136,7 @@ const dir=(key,isUp,vertical=false)=>`<div class="segment ${vertical?'vertical':
 const resetNotes={
   frame:'各图层共用板框',switch:'含联动轴距、开关键槽和单键开槽设置',stabs:'含单键卫星轴设置',
   foam:'含联动轴距和开关键槽',socket:'含联动轴距和轴座翻转',pad:'含联动轴距、开关键槽和轴座翻转',areas:'清空当前图层的自定义槽，并重置板边薄壁检测',
-  ears:'恢复无耳朵及默认耳朵参数',pcb:'恢复 Gasket 耳朵和参考数量',
+  ears:'恢复无耳朵及默认耳朵参数',pcb:'恢复 PCB 开槽与磁吸定位参数',pcbEars:'恢复无耳朵及默认耳朵参数',
   model:'各层厚度、颜色、可见性和分解间距'
 };
 function section(name,symbol,heading,body,closed,extra='',disableReset=false) {
@@ -171,6 +173,32 @@ export function modelControls(c,closed,model) {
     <button data-scroll="1" title="下一层" aria-label="下一层">${icon('next')}</button>`;
   return section('model','box','3D 模型',list+gap,closed,scroll);
 }
+function earControls(c,prefix) {
+  const key=name=>prefix+name;
+  const style=c[key('Style')],sides=c[key('Sides')],placement=c[key('Placement')];
+  const positionRow=side=>{
+    const labels={top:'上边位置',bottom:'下边位置',left:'左边位置',right:'右边位置'};
+    const distance={top:'距左边',bottom:'距左边',left:'距上边',right:'距上边'}[side];
+    return textRow(c,key(side[0].toUpperCase()+side.slice(1)+'Positions'),labels[side],'如 40, 120, 200',
+      `${distance}的安装耳中心坐标，用逗号分隔；每个数值生成一个耳朵，单位 mm`);
+  };
+  const visibleSides=['top','bottom','left','right'].filter(side=>
+    sides==='all' || side==='top' || side==='bottom'
+  );
+  return row('耳朵样式',select(key('Style'),style,options.earStyle,'耳朵样式'))+
+    (style!=='none'?
+      row('耳朵位置',select(key('Sides'),sides,options.earSides,'耳朵位置'))+
+      row('位置模式',select(key('Placement'),placement,options.earPlacement,'耳朵位置模式'))+
+      (placement==='auto'?
+        countRow(c,key('Count'),'每边数量','按板边长度均匀分布，空间不足时自动减少')+
+        numberRow(c,key('Spacing'),'均匀间距','相邻安装耳中心距离；0 使用与 PCB板框默认耳朵相同的 4 个位置，单位 mm'):
+        visibleSides.map(positionRow).join('')+
+        '<p class="profile-note">位置以安装耳中心计算；留空表示该边不生成耳朵，可直接增删数值调整数量。</p>')+
+      numberRow(c,key('Depth'),'伸出量','从基础板框向外伸出的距离，单位 mm')+
+      (style==='t'?
+        numberRow(c,key('Width'),'T 型宽度','T 型耳横梁左右总宽度，单位 mm')+
+        numberRow(c,key('Height'),'T 型高度','T 型耳外侧横梁的高度，单位 mm'):''):'');
+}
 export function controls(c,layer,closed,g) {
   const power=g.power?'powerSlot':'extraPower',notch=g.notchKey;
   const powerFields=row('开关键槽',toggle(power,c[power],'开关键槽'),'定位板、填充棉和整板轴下垫联动')+
@@ -197,26 +225,7 @@ export function controls(c,layer,closed,g) {
       numberRow(c,'stabPitch','2U 中心距','2U 至 2.75U 卫星轴两侧中心距')+
       [...spacePitchFields].map(([u,key])=>g.keys.some(k=>Math.max(k.w,k.h)===u)?
         numberRow(c,key,`${u}U 中心距`,`${u}U 空格两侧卫星轴中心距`):'').join(''),closed);
-    settings+=section('ears','ears','安装耳朵',
-      row('耳朵样式',select('earStyle',c.earStyle,options.earStyle,'耳朵样式'))+
-      (c.earStyle!=='none'?
-        row('耳朵位置',select('earSides',c.earSides,options.earSides,'耳朵位置'))+
-        row('位置模式',select('earPlacement',c.earPlacement,options.earPlacement,'耳朵位置模式'))+
-        (c.earPlacement==='auto'?
-          countRow(c,'earCount','每边数量','按板边长度自动分布，空间不足时自动减少'):
-          (['top','bottom','left','right'].filter(side=>
-            c.earSides==='all' || (c.earSides==='topBottom'?side==='top'||side==='bottom':side==='left'||side==='right')
-          ).map(side=>{
-            const labels={top:'上边位置',bottom:'下边位置',left:'左边位置',right:'右边位置'};
-            const distance={top:'距左边',bottom:'距左边',left:'距上边',right:'距上边'}[side];
-            const key='ear'+side[0].toUpperCase()+side.slice(1)+'Positions';
-            return textRow(c,key,labels[side],'如 40, 120, 200',
-              `${distance}的安装耳中心坐标，用逗号分隔；每个数值生成一个耳朵，单位 mm`);
-          }).join('')+
-          '<p class="profile-note">位置以安装耳中心计算；留空表示该边不生成耳朵，可直接增删数值调整数量。</p>'))+
-        numberRow(c,'earDepth','伸出量','从基础板框向外伸出的距离，单位 mm')+
-        (c.earStyle==='t'?numberRow(c,'earWidth','T 型宽度','T 型耳外侧横梁的总宽度，单位 mm'):''):''),
-      closed);
+    settings+=section('ears','ears','安装耳朵',earControls(c,'ear'),closed);
   } else if(layer==='pcb') {
     settings=section('pcb','pcb','PCB板框',pitch+
       row('PCB 开槽',toggle('pcbCuts',c.pcbCuts,'PCB 开槽'),
@@ -224,10 +233,9 @@ export function controls(c,layer,closed,g) {
       (c.pcbCuts?
         numberRow(c,'pcbSlotSize','方形轴槽边长','每个轴位生成一个无圆角的简单方形定位槽，单位 mm')+
         openingControls(c,g.openings)+powerFields:'')+
-      row('Gasket 耳朵',toggle('pcbEars',c.pcbEars,'PCB Gasket 耳朵'),
-        '按参考 DXF 生成上下各 4 个带回扣的 Gasket 弹性耳')+
-      '<p class="profile-note">外形与 Gasket 耳朵按参考 DXF 建模；开槽分别位于 PCBSLOT、MAGNET、POWER 图层，方便导入 PCB 软件作定位参考。</p>',
-      closed);
+      '<p class="profile-note">开槽分别位于 PCBSLOT、MAGNET、POWER 图层，方便导入 PCB 软件作定位。</p>',
+      closed)+
+      section('pcbEars','ears','安装耳朵',earControls(c,'pcbEar'),closed);
   } else if (layer==='socket') {
     settings=section(layer,layer,'轴座棉',row('轴座型号',select('socketModel',c.socketModel,options.socketModel,'轴座型号'))+pitch+orient+
       (c.socketModel==='custom'?pair(c,'避让尺寸','socketW','socketH',null,'宽','高')+

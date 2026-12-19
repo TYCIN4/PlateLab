@@ -20,7 +20,7 @@ const modelBar=$('#modelSettings');
 const presetList=$('#preset');
 const presetByRaw=new Map(Object.entries(presets).map(([id,preset])=>[preset.raw,id]));
 const presetPrefix='PlateLab-preset:', userPresets=new Map();
-const fresh=(raw=sample)=>({version:6,raw,cfg:{...defaults},edits:{},layer:'plate',
+const fresh=(raw=sample)=>({version:7,raw,cfg:{...defaults},edits:{},layer:'plate',
   areas:Object.fromEntries(Object.keys(layers).map(name=>[name,[]]))});
 let doc=fresh(), keys=[], selected=null, g, valid=true, toastTimer;
 let githubAuth=readGitHubAuth(), githubSyncing=false, githubSyncAgain=false, githubSyncTimer;
@@ -93,6 +93,8 @@ function readProject(project) {
   const parsed=parseLayout(data.raw);
   if(typeof project.layer==='string' && Object.hasOwn(layers,project.layer))data.layer=project.layer;
   if(project.layer==='foam' && project.cfg?.foamType==='base')data.layer='base';
+  if(project.cfg?.pcbEarStyle===undefined && project.cfg?.pcbEars!==undefined)
+    data.cfg.pcbEarStyle=project.cfg.pcbEars?'gasket':'none';
   if(!project.cfg?.socketModel && ['socketW','socketH','socketX','socketY','socketR'].some(k=>
     project.cfg?.[k]!==undefined && project.cfg[k]!==defaults[k]))data.cfg.socketModel='custom';
   for(const layer of Object.keys(layers)) {
@@ -115,6 +117,8 @@ function readProject(project) {
     // Older projects may use the retired four-sided pattern. Keep the default instead.
     if(k==='slotMode' && v==='individual')continue;
     if(k==='earStyle' && (v==='round' || v==='screw')){data.cfg.earStyle='t';continue;}
+    if((k==='earSides' || k==='pcbEarSides') && v==='leftRight'){data.cfg[k]='all';continue;}
+    if((k==='earWidth' || k==='pcbEarWidth') && (project.version??0)<7 && v===8){data.cfg[k]=20;continue;}
     if(typeof v!==typeof defaults[k] || (limits[k] && !validateNumber(k,v)) ||
        (k.endsWith('Color') && !/^#[0-9a-f]{6}$/i.test(v)) ||
        (options[k] && !Object.hasOwn(options[k],v)))throw Error(`参数 ${k} 不合法`);
@@ -329,9 +333,11 @@ function apply(local,key,value,live=false) {
     else edit[key]=value;
   } else {
     setValue(doc.cfg,key,value);
-    if((key==='earPlacement' && value==='custom') ||
-       (key==='earSides' && doc.cfg.earPlacement==='custom'))
-      populateEarPositions(doc.cfg,g.w,g.h);
+    const earPrefix=key.startsWith('pcbEar')?'pcbEar':'ear';
+    const earLayer=earPrefix==='pcbEar'?'pcb':'plate';
+    if((key===earPrefix+'Placement' && value==='custom') ||
+       (key===earPrefix+'Sides' && doc.cfg[earPrefix+'Placement']==='custom'))
+      populateEarPositions(doc.cfg,g.w,g.h,earLayer);
     if(key==='slotMode')for(const edit of Object.values(doc.edits))delete edit.flex;
     if(key==='flip'||key==='verticalFlip'){
       for(const [id,edit] of Object.entries(doc.edits)){

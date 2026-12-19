@@ -133,14 +133,13 @@ const en={
   '安装耳朵':'Mounting Ears',
   '耳朵样式':'Ear style',
   '无耳朵':'No ears',
-  'Gasket 弹扣耳':'Gasket snap ear',
+  '硅胶球':'Silicone ball',
   'T 型耳':'T-shaped ear',
   '耳朵位置':'Ear sides',
   '上下两边':'Top and bottom',
-  '左右两边':'Left and right',
   '四边':'All four sides',
   '位置模式':'Placement mode',
-  '自动均布':'Auto distribute',
+  '均匀布置':'Uniform placement',
   '自定义位置':'Custom positions',
   '每边数量':'Count per side',
   '上边位置':'Top positions',
@@ -149,6 +148,8 @@ const en={
   '右边位置':'Right positions',
   '伸出量':'Protrusion',
   'T 型宽度':'T head width',
+  'T 型高度':'T head height',
+  '均匀间距':'Uniform spacing',
   '位置以安装耳中心计算；留空表示该边不生成耳朵，可直接增删数值调整数量。':
     'Positions are ear centers. Leave a side empty to omit its ears; add or remove values to change the count.',
   'PCB板框设计':'PCB Outline Design',
@@ -156,12 +157,8 @@ const en={
   '生成方便 PCB layout 定位的方形轴槽、磁吸口和开关键槽；关闭后只保留外形层':
     'Generate square switch slots, magnet port and power slot for PCB layout positioning. Turn off to keep only the outline.',
   '方形轴槽边长':'Square slot side length',
-  'Gasket 耳朵':'Gasket ears',
-  'PCB Gasket 耳朵':'PCB Gasket ears',
-  '按参考 DXF 生成上下各 4 个带回扣的 Gasket 弹性耳':
-    'Generate four snap-fit Gasket ears along both top and bottom edges from the reference DXF.',
-  '外形与 Gasket 耳朵按参考 DXF 建模；开槽分别位于 PCBSLOT、MAGNET、POWER 图层，方便导入 PCB 软件作定位参考。':
-    'Outline and Gasket ears follow the reference DXF. Cutouts are placed on PCBSLOT, MAGNET and POWER layers for PCB layout reference.',
+  '开槽分别位于 PCBSLOT、MAGNET、POWER 图层，方便导入 PCB 软件作定位。':
+    'Cutouts are placed on PCBSLOT, MAGNET and POWER layers for PCB layout positioning.',
   '方形轴槽':'Square switch slots',
   '磁吸接口':'Magnet port',
   '磁吸接口避让':'Magnet port clearance',

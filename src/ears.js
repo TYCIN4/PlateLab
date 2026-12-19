@@ -6,10 +6,17 @@ const q=Math.tan(Math.PI/8);
 const referenceWidth=347.6625;
 const referenceCenters=[25.93125,126.53125,221.13125,321.73125];
 const sideNames={top:'上边',bottom:'下边',left:'左边',right:'右边'};
-const positionKeys={
-  top:'earTopPositions',bottom:'earBottomPositions',
-  left:'earLeftPositions',right:'earRightPositions'
-};
+
+function settingsFor(cfg,layer) {
+  const prefix=layer==='pcb'?'pcbEar':'ear';
+  return {
+    style:cfg[prefix+'Style'],sides:cfg[prefix+'Sides'],placement:cfg[prefix+'Placement'],
+    count:cfg[prefix+'Count'],spacing:cfg[prefix+'Spacing']??0,
+    depth:cfg[prefix+'Depth'],width:cfg[prefix+'Width'],height:cfg[prefix+'Height'],
+    positionKey:side=>prefix+side[0].toUpperCase()+side.slice(1)+'Positions',
+    value:side=>cfg[prefix+side[0].toUpperCase()+side.slice(1)+'Positions']
+  };
+}
 
 function signedArea(values) {
   return values.reduce((sum,[x,y],i)=>{
@@ -56,9 +63,9 @@ function fillet(points,radius) {
   }).filter(([x,y],i,p)=>Math.hypot(x-p[(i+1)%p.length][0],y-p[(i+1)%p.length][1])>1e-8);
 }
 
-function teeProfile(depth,width) {
+function teeProfile(depth,width,barHeight) {
   const stem=Math.min(3.6,Math.max(1.8,width*.45));
-  const head=Math.max(1.4,Math.min(2.6,depth*.45));
+  const head=Math.max(1.4,Math.min(barHeight,depth-.8));
   const neck=depth-head;
   const half=width/2,s=stem/2;
   return fillet([
@@ -74,18 +81,27 @@ function mapProfile(profile,side,center,w,h) {
   return oriented(profile.map(([u,v,b=0])=>[w+v,center+u,-b]));
 }
 
-function sidesFor(cfg,layer) {
-  if(layer==='pcb')return ['top','bottom'];
-  if(cfg.earSides==='leftRight')return ['left','right'];
-  if(cfg.earSides==='all')return ['top','bottom','left','right'];
+function sidesFor(settings) {
+  if(settings.sides==='leftRight')return ['left','right'];
+  if(settings.sides==='all')return ['top','bottom','left','right'];
   return ['top','bottom'];
 }
 
-function rootHalf(style,cfg) {
-  return style==='gasket'?2.9:cfg.earWidth/2;
+function rootHalf(style,settings) {
+  return style==='gasket'?2.9:settings.width/2;
 }
 
-function positions(length,count,rootHalf,corner,warnings) {
+function positions(length,count,rootHalf,corner,warnings,spacing=0) {
+  if(spacing>tolerance && count>1){
+    const maxSpan=Math.max(0,length-2*(rootHalf+corner));
+    let pitch=spacing;
+    if(pitch*(count-1)>maxSpan+tolerance){
+      pitch=maxSpan/(count-1);
+      warnings.add('安装耳间距已按板边空间限制');
+    }
+    const span=pitch*(count-1),start=(length-span)/2;
+    return Array.from({length:count},(_,i)=>start+pitch*i);
+  }
   if(count===4 && length>=200){
     return referenceCenters.map(x=>x/referenceWidth*length);
   }
@@ -97,8 +113,8 @@ function positions(length,count,rootHalf,corner,warnings) {
   return Array.from({length:actual},(_,i)=>inset+available*i/(actual-1));
 }
 
-function customPositions(side,cfg,length,rootHalf,warnings) {
-  const tokens=String(cfg[positionKeys[side]]??'').trim().split(/[,，;；\s]+/).filter(Boolean);
+function customPositions(side,settings,length,rootHalf,warnings) {
+  const tokens=String(settings.value(side)??'').trim().split(/[,，;；\s]+/).filter(Boolean);
   if(!tokens.length)return [];
   const values=tokens.map(Number);
   const valid=values.filter(value=>
@@ -117,40 +133,40 @@ function customPositions(side,cfg,length,rootHalf,warnings) {
   return unique;
 }
 
-export function populateEarPositions(cfg,w,h) {
-  const style=cfg.earStyle;
+export function populateEarPositions(cfg,w,h,layer='plate') {
+  const settings=settingsFor(cfg,layer),style=settings.style;
   if(!style || style==='none')return;
-  const count=Math.max(1,Math.min(8,Math.round(cfg.earCount||1)));
-  const half=rootHalf(style,cfg);
-  for(const side of sidesFor(cfg,'plate')){
-    const key=positionKeys[side];
+  const count=Math.max(1,Math.min(8,Math.round(settings.count||1)));
+  const half=rootHalf(style,settings);
+  for(const side of sidesFor(settings)){
+    const key=settings.positionKey(side);
     if(String(cfg[key]??'').trim())continue;
     const length=side==='top'||side==='bottom'?w:h;
-    cfg[key]=positions(length,count,half,cfg.corner,new Set())
+    cfg[key]=positions(length,count,half,cfg.corner,new Set(),settings.spacing)
       .map(value=>String(+value.toFixed(5))).join(', ');
   }
 }
 
 export function addBoardEars(frame,cfg,layer,warnings) {
-  const style=layer==='pcb'?cfg.pcbEars?'gasket':'none':cfg.earStyle;
+  const settings=settingsFor(cfg,layer),style=settings.style;
   if(!frame || !style || style==='none')return {frame,holes:[]};
 
   const width=Math.max(...frame.points.map(p=>p[0]));
   const height=Math.max(...frame.points.map(p=>p[1]));
-  const count=Math.max(1,Math.round(layer==='pcb'?4:cfg.earCount));
-  const depth=layer==='pcb'?4.9:cfg.earDepth;
-  const half=rootHalf(style,cfg);
+  const count=Math.max(1,Math.round(settings.count));
+  const half=rootHalf(style,settings);
   const corner=Math.min(cfg.corner,width/2,height/2);
-  const sides=sidesFor(cfg,layer);
+  const sides=sidesFor(settings);
   let current=polygon(frame.points);
 
   for(const side of sides){
     const along=side==='top'||side==='bottom'?width:height;
-    const centers=layer==='plate' && cfg.earPlacement==='custom'?
-      customPositions(side,cfg,along,half,warnings):
-      positions(along,count,half,corner,warnings);
+    const centers=settings.placement==='custom'?
+      customPositions(side,settings,along,half,warnings):
+      positions(along,count,half,corner,warnings,settings.spacing);
     for(const center of centers){
-      const profile=style==='gasket'?gasketProfile(depth):teeProfile(depth,cfg.earWidth);
+      const profile=style==='gasket'?gasketProfile(settings.depth):
+        teeProfile(settings.depth,settings.width,settings.height);
       const ear=polygon(mapProfile(profile,side,center,width,height));
       try{
         const result=BooleanOperations.unify(current,ear);
