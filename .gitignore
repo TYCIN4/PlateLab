@@ -2,3 +2,9 @@ node_modules/
 test-output/
 .pnpm-store/
 tmp/
+
+# Local reference drawings and duplicate local build output
+*.DWG
+对比图.dxf
+卫星轴官方-DXF重叠对比.*
+配列编辑器&图纸生成器.html

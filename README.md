@@ -8,7 +8,7 @@ PlateLab 是一个单文件、离线可用的键盘配列编辑器与定位板�
 
 ## 本地使用
 
-直接用浏览器打开根目录的 `配列编辑器&图纸生成器.html` 或 `index.html` 即可，无需安装依赖或启动服务器。
+直接用浏览器打开仓库根目录的 `index.html` 即可，无需安装依赖或启动服务器。本地运行 `pnpm run build` 后还会生成带中文文件名的 `配列编辑器&图纸生成器.html`，该副本不纳入仓库。
 
 在线版与本地版使用不同的浏览器存储空间。迁移已保存的预设时，请先在原页面导出，再到目标页面导入。
 
@@ -22,10 +22,10 @@ pnpm run preview-test
 pnpm run model-test
 ```
 
-`pnpm run build` 会同时生成：
+`pnpm run build` 会在本地同时生成：
 
-- `配列编辑器&图纸生成器.html`：本地使用的完整文件名版本
-- `index.html`：GitHub Pages 使用的入口文件
+- `index.html`：GitHub Pages 入口，也是唯一纳入仓库的成品
+- `配列编辑器&图纸生成器.html`：本地使用的完整文件名版本，已被 Git 忽略
 
 ## GitHub Pages
 
