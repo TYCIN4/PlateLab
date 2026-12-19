@@ -7,13 +7,14 @@ import { openBoardEdges } from './edge-areas.js';
 import { addBoardEars } from './ears.js';
 
 export const modelLayers = {
-  plate:'定位板', foam:'填充棉', pad:'轴下垫', pcb:'PCB', socket:'轴座棉', base:'底棉'
+  plate:'定位板', foam:'填充棉', pad:'轴下垫', pcb:'PCB板框', socket:'轴座棉', base:'底棉'
 };
 export const layers={...modelLayers};
 const pitchDefaults={pitchX:19.05,pitchY:19.05,lockPitch:true};
 const orientationDefaults={reverse:false};
 const powerDefaults={powerSlot:true,extraPower:false,powerW:5,powerH:9,powerR:.85,powerX:0,powerY:0};
 export const undersideKeys={
+  pcb:{magnet:'magnet'},
   socket:{magnet:'socketMagnet',controller:'socketController'},
   base:{magnet:'magnet',controller:'baseController'}
 };
@@ -28,8 +29,11 @@ function undersideDefaults(layer) {
   };
 }
 export const sectionDefaults = {
-  areas:{areaEdgeMerge:false,areaEdgeR:1},
-  ears:{earStyle:'none',earSides:'topBottom',earCount:4,earDepth:4.9,earWidth:8,earHoleD:3.2},
+  areas:{areaEdgeMerge:false,areaEdgeWall:1.2,areaEdgeR:1},
+  ears:{
+    earStyle:'none',earSides:'topBottom',earPlacement:'auto',earCount:4,earDepth:4.9,earWidth:8,
+    earTopPositions:'',earBottomPositions:'',earLeftPositions:'',earRightPositions:''
+  },
   frame:{
     edgeL:0,edgeR:0,edgeT:0,edgeB:0,lockEdge:true,corner:2,
     origin:'tl',ox:0,oy:0,detail:true,notch:true,extraNotch:false,
@@ -52,7 +56,7 @@ export const sectionDefaults = {
     // Estimated from the PLAY image using the locating holes as a scale.
     rotaryContacts:true,contactD:1.9,contactWall:1,contactPitch:6.8,contactY1:1.5,contactY2:4
   },
-  pcb:{pcbEars:true,pcbEarCount:4,pcbEarDepth:4.9},
+  pcb:{pcbEars:true,pcbCuts:true,pcbSlotSize:14},
   socket:{
     ...pitchDefaults,...orientationDefaults,...undersideDefaults('socket'),
     socketModel:'CPG151101S11-16',socketGap:.5,stemD:5.4,
@@ -307,12 +311,13 @@ export function drawing(layout,cfg,layer,areas=[]) {
   frame=earResult.frame;
   const boundary=notchX<w?outline(frame):null;
   const omitted=new Set();
-  // PCB underside openings use CAD axes at the top-left of the board.
+  // PCB positioning openings use the same CAD axes as the underside drawings.
   cuts.push(...earResult.holes);
+  const pcbCuts=layer!=='pcb' || cfg.pcbCuts;
   const openings=Object.entries(undersideKeys[layer]??{}).map(([kind,key])=>({
     kind,key,toggle:kind==='controller' && !dwg?key+'Extra':key
   }));
-  for(const {kind,key,toggle} of openings){
+  for(const {kind,key,toggle} of pcbCuts?openings:[]){
     if(!cfg[toggle])continue;
     const cut={kind,id:-1-cuts.length,
       points:box(0,0,cfg[key+'W'],cfg[key+'H'],cfg[key+'R'])
@@ -375,10 +380,11 @@ export function drawing(layout,cfg,layer,areas=[]) {
     if (layer==='foam') {
       foamHole('foam',0,0,cfg.foamW,cfg.foamH,cfg.foamR,map);
     }
-    if (layer==='pad' || layer==='pcb') {
+    if (layer==='pcb') {
+      if(cfg.pcbCuts)poly('pcbslot',box(0,0,cfg.pcbSlotSize,cfg.pcbSlotSize,0));
+    } else if (layer==='pad') {
       const d=k.reverse?-1:1;
-      // Pad clearance edits do not resize the reference board's switch holes.
-      const holes=layer==='pcb'?sectionDefaults.pad:cfg;
+      const holes=cfg;
       if (individual) poly('outline',box(0,0,cfg.padSize,cfg.padSize,1));
       circle(0,0,holes.centerD);
       circle(-3.81*d,-2.54*d,holes.pinD);
@@ -415,11 +421,11 @@ export function drawing(layout,cfg,layer,areas=[]) {
     const move=transform(cfg.edgeL,cfg.edgeT,0);
     for(const p of reference.detail)cuts.push({id:-1-cuts.length,kind:'detail',points:p.map(move)});
   }
-  if(abovePCB && (power?cfg.powerSlot:cfg.extraPower)){
+  if((abovePCB || (layer==='pcb' && cfg.pcbCuts)) && (power?cfg.powerSlot:cfg.extraPower)){
     const move=transform(anchors.powerX+cfg.powerX,anchors.powerY+cfg.powerY,power?.angle??0);
     const original=cfg.powerW===5 && cfg.powerH===9 && cfg.powerR===.85;
     const expand=d=>box(0,0,cfg.powerW+2*d,cfg.powerH+2*d,cfg.powerR+d).map(move);
-    const points=original?reference.power.map(([x,y,b])=>move([x-15,y,b])):expand(0);
+    const points=layer==='pcb'?expand(0):original?reference.power.map(([x,y,b])=>move([x-15,y,b])):expand(0);
     const cut={id:-1-cuts.length,kind:'power',points};
     if(layer==='foam' && cfg.foamMerge)foamHoles.push({cut,expand,...extents(box(0,0,cfg.powerW,cfg.powerH).map(move))});
     else cuts.push(cut);
@@ -442,7 +448,7 @@ export function drawing(layout,cfg,layer,areas=[]) {
   }
   const contactStats=layer==='pad'?mergeContacts(cuts,frame,cfg.contactWall,warnings):undefined;
   if(contactStats?.merged)autoCuts=cuts.filter(c=>c.kind!=='custom').length;
-  const {collisions,automaticCollisions}=checkCuts(cuts,w,h,individual,cfg,notchX,boundary);
+  const {collisions,automaticCollisions}=checkCuts(cuts,w,h,individual,cfg,notchX,boundary,layer);
   if (collisions.size) warnings.add(`${collisions.size} 处轮廓相交或越界`);
   if(contactStats?.thin)warnings.add(`旋风轴触点最薄处 ${contactStats.wall.toFixed(3)} mm，低于 ${cfg.contactWall} mm`);
   if (!cuts.length && !frame) warnings.add('没有可导出的轮廓');
@@ -503,7 +509,7 @@ function edgesIntersect(a,b) {
   });
 }
 const positionable=new Set(['power','magnet','controller','custom']);
-function checkCuts(cuts,w,h,individual,cfg,notchX,boundary) {
+function checkCuts(cuts,w,h,individual,cfg,notchX,boundary,layer) {
   const collisions=new Set(), automaticCollisions=new Set(), r=Math.min(w/2,h/2,cfg.corner);
   // A positioned opening can overlap another contour intentionally. Warn without tinting either.
   function report(...parts) {
@@ -525,6 +531,8 @@ function checkCuts(cuts,w,h,individual,cfg,notchX,boundary) {
     for(let j=i+1;j<shapes.length && shapes[j].l<=a.r;j++) {
       const b=shapes[j];
       if (b.b<a.t || b.t>a.b) continue;
+      // PCB positioning openings live on independent reference layers and may overlap.
+      if(layer==='pcb')continue;
       if (a.id===b.id && (a.kind==='outline' || b.kind==='outline')) {
         const [outer,inner]=a.kind==='outline'?[a,b]:[b,a];
         if (inner.p.some(v=>!inside(v,outer.p))) report(a);

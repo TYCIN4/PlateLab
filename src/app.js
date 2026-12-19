@@ -2,6 +2,8 @@ import { sample,presets,parseLayout,signature } from './layout.js';
 import { defaults,sectionDefaults,defaultArea,layers,modelLayers,autoPitch,arrange,drawing,f } from './geometry.js';
 import { exportName,exportPlan,exportDrawings,pixelSize,download } from './export.js';
 import { controls,modelControls,keyControls,areaControls,shapes,tabs,icon,esc,setValue,limits,options } from './controls.js';
+import {populateEarPositions} from './ears.js';
+import {initLanguage} from './i18n.js';
 import { preview } from './preview.js';
 import { createModelView } from './model-view.js';
 import { layoutEditor } from './editor.js';
@@ -112,6 +114,7 @@ function readProject(project) {
     if(!Object.hasOwn(defaults,k))continue;
     // Older projects may use the retired four-sided pattern. Keep the default instead.
     if(k==='slotMode' && v==='individual')continue;
+    if(k==='earStyle' && (v==='round' || v==='screw')){data.cfg.earStyle='t';continue;}
     if(typeof v!==typeof defaults[k] || (limits[k] && !validateNumber(k,v)) ||
        (k.endsWith('Color') && !/^#[0-9a-f]{6}$/i.test(v)) ||
        (options[k] && !Object.hasOwn(options[k],v)))throw Error(`参数 ${k} 不合法`);
@@ -259,7 +262,7 @@ function renderMergeInfo() {
     const {opened=0,blocked=0}=g.areaEdgeStats??{};
     areaEdge.classList.toggle('error',blocked>0);
     areaEdge.textContent=opened||blocked?
-      `已消除 ${opened} 处薄壁${blocked?` · ${blocked} 处圆弧空间不足`:''} · 相切弧 R${f(doc.cfg.areaEdgeR)} mm`:
+      `已消除 ${opened} 处薄壁${blocked?` · ${blocked} 处圆弧空间不足`:''} · 壁厚 ${f(doc.cfg.areaEdgeWall)} mm · 相切弧 R${f(doc.cfg.areaEdgeR)} mm`:
       '未检测到自定义槽与板边之间的薄壁';
   }
 }
@@ -326,6 +329,9 @@ function apply(local,key,value,live=false) {
     else edit[key]=value;
   } else {
     setValue(doc.cfg,key,value);
+    if((key==='earPlacement' && value==='custom') ||
+       (key==='earSides' && doc.cfg.earPlacement==='custom'))
+      populateEarPositions(doc.cfg,g.w,g.h);
     if(key==='slotMode')for(const edit of Object.values(doc.edits))delete edit.flex;
     if(key==='flip'||key==='verticalFlip'){
       for(const [id,edit] of Object.entries(doc.edits)){
@@ -451,6 +457,7 @@ function onControls(root,local) {
     const input=e.target,key=input.dataset.cfg;
     if(input.type==='color')commit();
     if(input.tagName==='SELECT')apply(local,key,input.value);
+    else if(input.type==='text' && key)apply(local,key,input.value);
   };
   root.addEventListener('focusout',e=>{
     const input=e.target;
@@ -466,7 +473,7 @@ function onControls(root,local) {
     }
     commit();
   });
-  root.onkeydown=e=>{if(e.key==='Enter' && e.target.type==='number')e.target.blur();};
+  root.onkeydown=e=>{if(e.key==='Enter' && ['number','text'].includes(e.target.type))e.target.blur();};
 }
 
 function dialog(title,body,ok,run,wide=false) {
@@ -978,5 +985,6 @@ function init() {
   window.addEventListener('online',()=>{if(githubAuth)scheduleGitHubSync(250);});
   window.addEventListener('offline',()=>{if(githubAuth)gitHubState('网络已断开，等待恢复','error');});
   if(githubAuth)syncGitHub(false);
+  initLanguage();
 }
 init();

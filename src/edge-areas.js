@@ -3,6 +3,7 @@ import { polygon } from './contour.js';
 
 const tolerance=1e-6;
 const q=Math.tan(Math.PI/8);
+const defaultWall=1.2;
 
 function contour(cut) {
   if(!cut.r)return cut.points;
@@ -97,8 +98,12 @@ export function openBoardEdges(frame,cuts,cfg,warnings) {
 
   for(const cut of cuts) {
     const radius=cfg.areaEdgeR;
+    // The detector's wall value applies to ordinary slots. A non-default
+    // per-slot value remains an independent override.
+    const wall=Number.isFinite(cut.areaWall) && Math.abs(cut.areaWall-defaultWall)>tolerance?
+      cut.areaWall:cfg.areaEdgeWall??cut.areaWall??cfg.slotWeb;
     const options=edges.map(edge=>{
-      const fit=nearSide(cut,edge.map,cut.areaWall??cfg.slotWeb);
+      const fit=nearSide(cut,edge.map,wall);
       if(!fit)return null;
       const from=fit.l-radius,to=fit.r+radius;
       return {...edge,fit,from,to,valid:covered(edge.intervals,from,to)};

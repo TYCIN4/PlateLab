@@ -5,6 +5,11 @@ const tolerance=1e-6;
 const q=Math.tan(Math.PI/8);
 const referenceWidth=347.6625;
 const referenceCenters=[25.93125,126.53125,221.13125,321.73125];
+const sideNames={top:'上边',bottom:'下边',left:'左边',right:'右边'};
+const positionKeys={
+  top:'earTopPositions',bottom:'earBottomPositions',
+  left:'earLeftPositions',right:'earRightPositions'
+};
 
 function signedArea(values) {
   return values.reduce((sum,[x,y],i)=>{
@@ -41,14 +46,25 @@ function gasketProfile(depth) {
   ].map(shift).concat([[2.9,0],[2.9,-.5],[-2.9,-.5]]);
 }
 
-function roundedProfile(depth,width) {
-  const root=.8,half=width/2,r=Math.min(2,depth/2,width/4);
-  const top=Math.max(root+tolerance,depth-r);
-  return [
-    [-half-root,0,q],[-half,root],[-half,top,-q],[-half+r,depth],
-    [half-r,depth,-q],[half,top],[half,root,q],[half+root,0],
-    [half+root,-.5],[-half-root,-.5]
-  ];
+function fillet(points,radius) {
+  if(!radius)return points;
+  return points.flatMap(([x,y],i)=>{
+    const [px,py]=points.at(i-1), [nx,ny]=points[(i+1)%points.length];
+    const dx=Math.sign(x-px),dy=Math.sign(y-py),sx=Math.sign(nx-x),sy=Math.sign(ny-y);
+    const r=Math.min(radius,Math.hypot(x-px,y-py)/2,Math.hypot(nx-x,ny-y)/2);
+    return [[x-r*dx,y-r*dy,(dx*sy-dy*sx)*q],[x+r*sx,y+r*sy]];
+  }).filter(([x,y],i,p)=>Math.hypot(x-p[(i+1)%p.length][0],y-p[(i+1)%p.length][1])>1e-8);
+}
+
+function teeProfile(depth,width) {
+  const stem=Math.min(3.6,Math.max(1.8,width*.45));
+  const head=Math.max(1.4,Math.min(2.6,depth*.45));
+  const neck=depth-head;
+  const half=width/2,s=stem/2;
+  return fillet([
+    [-s,-.5],[-s,neck],[-half,neck],[-half,depth],
+    [half,depth],[half,neck],[s,neck],[s,-.5]
+  ],Math.min(.65,width*.08,head*.28));
 }
 
 function mapProfile(profile,side,center,w,h) {
@@ -56,6 +72,17 @@ function mapProfile(profile,side,center,w,h) {
   if(side==='bottom')return oriented(profile.map(([u,v,b=0])=>[center+u,h+v,b]));
   if(side==='left')return oriented(profile.map(([u,v,b=0])=>[-v,center+u,b]));
   return oriented(profile.map(([u,v,b=0])=>[w+v,center+u,-b]));
+}
+
+function sidesFor(cfg,layer) {
+  if(layer==='pcb')return ['top','bottom'];
+  if(cfg.earSides==='leftRight')return ['left','right'];
+  if(cfg.earSides==='all')return ['top','bottom','left','right'];
+  return ['top','bottom'];
+}
+
+function rootHalf(style,cfg) {
+  return style==='gasket'?2.9:cfg.earWidth/2;
 }
 
 function positions(length,count,rootHalf,corner,warnings) {
@@ -70,28 +97,60 @@ function positions(length,count,rootHalf,corner,warnings) {
   return Array.from({length:actual},(_,i)=>inset+available*i/(actual-1));
 }
 
+function customPositions(side,cfg,length,rootHalf,warnings) {
+  const tokens=String(cfg[positionKeys[side]]??'').trim().split(/[,，;；\s]+/).filter(Boolean);
+  if(!tokens.length)return [];
+  const values=tokens.map(Number);
+  const valid=values.filter(value=>
+    Number.isFinite(value) && value>=rootHalf-tolerance && value<=length-rootHalf+tolerance);
+  if(valid.length!==values.length)
+    warnings.add(`${sideNames[side]}有 ${values.length-valid.length} 个安装耳位置无效或超出板边，已跳过`);
+  const sorted=[...valid].sort((a,b)=>a-b),unique=[];
+  for(const value of sorted){
+    if(!unique.length || value-unique.at(-1)>tolerance)unique.push(value);
+    else warnings.add(`${sideNames[side]}存在重合的安装耳位置，已合并`);
+  }
+  if(unique.length>32){
+    warnings.add(`${sideNames[side]}安装耳位置超过 32 个，已限制为前 32 个`);
+    unique.length=32;
+  }
+  return unique;
+}
+
+export function populateEarPositions(cfg,w,h) {
+  const style=cfg.earStyle;
+  if(!style || style==='none')return;
+  const count=Math.max(1,Math.min(8,Math.round(cfg.earCount||1)));
+  const half=rootHalf(style,cfg);
+  for(const side of sidesFor(cfg,'plate')){
+    const key=positionKeys[side];
+    if(String(cfg[key]??'').trim())continue;
+    const length=side==='top'||side==='bottom'?w:h;
+    cfg[key]=positions(length,count,half,cfg.corner,new Set())
+      .map(value=>String(+value.toFixed(5))).join(', ');
+  }
+}
+
 export function addBoardEars(frame,cfg,layer,warnings) {
-  const style=layer==='plate'?cfg.earStyle:
-    layer==='pcb'&&cfg.pcbEars?'gasket':'none';
+  const style=layer==='pcb'?cfg.pcbEars?'gasket':'none':cfg.earStyle;
   if(!frame || !style || style==='none')return {frame,holes:[]};
 
   const width=Math.max(...frame.points.map(p=>p[0]));
   const height=Math.max(...frame.points.map(p=>p[1]));
-  const count=Math.max(1,Math.round(layer==='pcb'?cfg.pcbEarCount:cfg.earCount));
-  const depth=layer==='pcb'?cfg.pcbEarDepth:cfg.earDepth;
-  const tabWidth=cfg.earWidth;
-  const rootHalf=style==='gasket'?2.9:tabWidth/2+.8;
-  const sides=layer==='pcb'?['top','bottom']:
-    cfg.earSides==='leftRight'?['left','right']:
-      cfg.earSides==='all'?['top','bottom','left','right']:['top','bottom'];
+  const count=Math.max(1,Math.round(layer==='pcb'?4:cfg.earCount));
+  const depth=layer==='pcb'?4.9:cfg.earDepth;
+  const half=rootHalf(style,cfg);
   const corner=Math.min(cfg.corner,width/2,height/2);
+  const sides=sidesFor(cfg,layer);
   let current=polygon(frame.points);
-  const holes=[];
 
   for(const side of sides){
     const along=side==='top'||side==='bottom'?width:height;
-    for(const center of positions(along,count,rootHalf,corner,warnings)){
-      const profile=style==='gasket'?gasketProfile(depth):roundedProfile(depth,tabWidth);
+    const centers=layer==='plate' && cfg.earPlacement==='custom'?
+      customPositions(side,cfg,along,half,warnings):
+      positions(along,count,half,corner,warnings);
+    for(const center of centers){
+      const profile=style==='gasket'?gasketProfile(depth):teeProfile(depth,cfg.earWidth);
       const ear=polygon(mapProfile(profile,side,center,width,height));
       try{
         const result=BooleanOperations.unify(current,ear);
@@ -102,24 +161,8 @@ export function addBoardEars(frame,cfg,layer,warnings) {
         frame={...frame,points:facePoints(outer[0])};
       }catch{
         warnings.add('部分安装耳与板框或已有缺口冲突，已跳过');
-        continue;
-      }
-      if(layer==='plate' && style==='screw'){
-        const radius=Math.min(cfg.earHoleD/2,depth/2-.25);
-        if(radius<cfg.earHoleD/2-tolerance)
-          warnings.add('部分螺孔耳因空间不足已限制孔径');
-        if(radius<.25){
-          warnings.add('部分螺孔耳空间过小，未生成安装孔');
-          continue;
-        }
-        const v=.8+(depth-.8)/2;
-        const position={
-          top:[center,-v],bottom:[center,height+v],
-          left:[-v,center],right:[width+v,center]
-        }[side];
-        holes.push({kind:'ear',id:-300000-holes.length,cx:position[0],cy:position[1],r:radius});
       }
     }
   }
-  return {frame,holes};
+  return {frame,holes:[]};
 }

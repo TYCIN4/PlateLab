@@ -191,17 +191,43 @@ try {
   await p.reload();
   assert.equal(await loc('[data-layer=plate]').getAttribute('aria-current'),'true');
   assert.equal(await loc('#settings > section:first-child h2').textContent(),'板框设置');
-  assert.deepEqual(await loc('#layers button').allTextContents(),['定位板','填充棉','轴下垫','PCB','轴座棉','底棉']);
+  assert.deepEqual(await loc('#layers button').allTextContents(),['定位板','填充棉','轴下垫','PCB板框','轴座棉','底棉']);
+  await click('#language');
+  assert.equal(await loc('.subtitle').textContent(),'Keyboard Drawing Generator');
+  assert.deepEqual(await loc('#layers button').allTextContents(),['Plate','Foam','Switch Pad','PCB Outline','Socket Foam','Case Foam']);
+  assert.equal(await loc('#language span').textContent(),'中文');
+  await p.reload();
+  assert.equal(await loc('.subtitle').textContent(),'Keyboard Drawing Generator');
+  await click('[data-layer=pcb]');
+  await p.waitForFunction(()=>document.querySelector('#settings [data-section=pcb] h2')?.textContent==='PCB Outline');
+  await click('#language');
+  assert.equal(await loc('.subtitle').textContent(),'键盘图纸生成器');
+  assert.equal(await loc('#settings [data-section=pcb] h2').textContent(),'PCB板框');
+  await click('[data-layer=plate]');
   assert.deepEqual(await loc('[data-cfg=earStyle] option').allTextContents(),
-    ['无耳朵','Gasket 弹扣耳','圆角支撑耳','螺孔安装耳']);
+    ['无耳朵','Gasket 弹扣耳','T 型耳']);
   await loc('[data-cfg=earStyle]').selectOption('gasket');
   assert.equal(await loc('[data-cfg=earCount]').inputValue(),'4');
+  assert.equal((await loc('[data-cfg=earCount]').locator('xpath=ancestor::div[contains(@class,"number")][1]').textContent()).replace('4','').trim(),'');
   assert.equal(await loc('[data-cfg=earDepth]').inputValue(),'4.9');
-  await loc('[data-cfg=earStyle]').selectOption('screw');
-  assert.equal(await loc('[data-cfg=earHoleD]').inputValue(),'3.2');
+  await loc('[data-cfg=earStyle]').selectOption('t');
+  assert.equal(await loc('[data-cfg=earWidth]').inputValue(),'8');
+  await loc('[data-cfg=earPlacement]').selectOption('custom');
+  assert.match(await loc('[data-cfg=earTopPositions]').inputValue(),/^25\.93125, 126\.53125, 221\.13125, 321\.73125$/);
+  await loc('[data-cfg=earTopPositions]').fill('40, 120, 260');
+  await loc('[data-cfg=earTopPositions]').blur();
+  assert.equal(await loc('[data-cfg=earTopPositions]').inputValue(),'40, 120, 260');
   await click('[data-reset-section=ears]');
   assert.equal(await loc('[data-cfg=earStyle]').inputValue(),'none');
   await p.waitForFunction(()=>[...document.querySelectorAll('.reset-data span')].every(span=>span.textContent==='重置数据'));
+  await click('[data-toggle=areaEdgeMerge]');
+  assert.equal(await loc('[data-cfg=areaEdgeWall]').inputValue(),'1.2');
+  await loc('[data-cfg=areaEdgeWall]').fill('1.5');
+  await loc('[data-cfg=areaEdgeWall]').blur();
+  assert.equal(await loc('[data-cfg=areaEdgeWall]').inputValue(),'1.5');
+  await loc('[data-cfg=areaEdgeWall]').fill('1.2');
+  await loc('[data-cfg=areaEdgeWall]').blur();
+  await click('[data-toggle=areaEdgeMerge]');
   const background=()=>loc('#stage').evaluate(el=>getComputedStyle(el).backgroundColor);
   const checkSlotStyle=async light=>{
     const [color,border]=await loc('#legend i.slot').evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).borderColor]);
@@ -712,27 +738,31 @@ try {
   for(const layer of ['socket','foam','pad','pcb','base','plate']){
     await click(`[data-layer="${layer}"]`);
     assert.equal(await loc('#settings > section:first-child h2').textContent(),'板框设置');
-    if(layer==='pcb')assert.equal(await loc('#settings [data-section=pcb] h2').textContent(),'PCB 板框');
+    if(layer==='pcb')assert.equal(await loc('#settings [data-section=pcb] h2').textContent(),'PCB板框');
     await checkResetLabels();
-    assert.equal(await count('#art .cut'),{plate:138,foam:91,pad:537,pcb:450,socket:92,base:1}[layer]);
+    assert.equal(await count('#art .cut'),{plate:138,foam:91,pad:537,pcb:92,socket:92,base:1}[layer]);
     assert.ok(await loc('#warnings').isHidden());
     if(layer==='socket')await checkController(layer,294.5,-51.5);
     else if(layer==='base')assert.equal(await count('.controller.cut'),0);
     else if(layer==='pcb'){
       assert.equal(await loc('[data-toggle=pcbEars]').getAttribute('aria-checked'),'true');
-      assert.equal(await loc('[data-cfg=pcbEarCount]').inputValue(),'4');
-      assert.equal(await loc('[data-cfg=pcbEarDepth]').inputValue(),'4.9');
+      assert.equal(await loc('[data-toggle=pcbCuts]').getAttribute('aria-checked'),'true');
+      assert.equal(await loc('[data-cfg=pcbSlotSize]').inputValue(),'14');
       assert.match(await loc('#size').textContent(),/347\.6625 × 128\.8625 mm/);
-      assert.match(await loc('#legend').textContent(),/板框.*轴孔/);
+      assert.match(await loc('#legend').textContent(),/板框.*方形轴槽.*磁吸接口.*开关键槽/);
       assert.doesNotMatch(await loc('#legend').textContent(),/undefined/);
       const ears=await loc('.frame').getAttribute('d');
       await click('[data-toggle=pcbEars]');
-      assert.equal(await count('[data-cfg=pcbEarDepth]'),0);
       assert.notEqual(await loc('.frame').getAttribute('d'),ears);
       assert.match(await loc('#size').textContent(),/347\.6625 × 119\.0625 mm/);
       await click('[data-toggle=pcbEars]');
       assert.equal(await loc('.frame').getAttribute('d'),ears);
       assert.match(await loc('#size').textContent(),/347\.6625 × 128\.8625 mm/);
+      await click('[data-toggle=pcbCuts]');
+      assert.equal(await count('#art .cut'),0);
+      assert.doesNotMatch(await loc('#legend').textContent(),/方形轴槽/);
+      await click('[data-toggle=pcbCuts]');
+      assert.equal(await count('#art .cut'),92);
     }
     else {
       assert.equal(await count('[data-pick=controller],.cut.controller'),0);
@@ -846,8 +876,10 @@ try {
   for(const name of Object.keys(files).filter(f=>f.endsWith('dxf'))) {
     const entities=new DxfParser().parseSync(new TextDecoder().decode(files[name])).entities;
     if(name.toLowerCase().includes('pcb')){
-      assert.equal(entities.length,451);
-      assert.equal(entities.filter(e=>e.layer==='PIN').length,450);
+      assert.equal(entities.length,93);
+      assert.equal(entities.filter(e=>e.layer==='PCBSLOT').length,90);
+      assert.equal(entities.filter(e=>e.layer==='MAGNET').length,1);
+      assert.equal(entities.filter(e=>e.layer==='POWER').length,1);
     } else assert.deepEqual([entities[0].vertices[0].x,entities[0].vertices[0].y],[-8,20]);
     console.log(name,entities.length);
   }
@@ -860,23 +892,23 @@ try {
   assert.equal(bundle.name,'测试整套.zip');
   const bundleFiles=unzipSync(bundle.data);
   assert.equal(Object.keys(bundleFiles).length,24);
-  for(const [layer,n] of Object.entries({定位板:139,轴座棉:93,填充棉:92,轴下垫:538,PCB:451,底棉:2})) {
+  for(const [layer,n] of Object.entries({定位板:139,轴座棉:93,填充棉:92,轴下垫:538,PCB板框:93,底棉:2})) {
     const drawing=readDwg(bundleFiles[`测试整套-${layer}.dwg`]);
     assert.equal(drawing.entities.length,n);
     assert.equal(drawing.entities.filter(e=>e.layer==='CONTACT').length,layer==='轴下垫'?4:0);
-    assert.equal(drawing.entities.some(e=>e.layer==='POWER'),['定位板','填充棉','轴下垫'].includes(layer));
+    assert.equal(drawing.entities.some(e=>e.layer==='POWER'),['定位板','填充棉','轴下垫','PCB板框'].includes(layer));
     const controller=drawing.entities.find(e=>e.layer==='CONTROLLER');
-    assert.equal(drawing.entities.some(e=>e.layer==='MAGNET'),layer==='轴座棉'||layer==='底棉');
+    assert.equal(drawing.entities.some(e=>e.layer==='MAGNET'),['轴座棉','底棉','PCB板框'].includes(layer));
     if(layer==='轴座棉'){
       assert.deepEqual([controller.vertices[0].x,controller.vertices[0].y],[286.3,-44.2]);
     } else assert.equal(controller,undefined);
-    if(layer!=='PCB'){
+    if(layer!=='PCB板框'){
       const first=drawing.entities[0].vertices[0];
       assert.deepEqual([first.x,first.y],[-8,20]);
     }
     const image=Buffer.from(bundleFiles[`测试整套-${layer}.png`]);
     assert.equal(image.readUInt32BE(16),Math.round(347.6625*150/25.4));
-    assert.equal(image.readUInt32BE(20),Math.round((layer==='PCB'?128.8625:119.0625)*150/25.4));
+    assert.equal(image.readUInt32BE(20),Math.round((layer==='PCB板框'?128.8625:119.0625)*150/25.4));
   }
   await click('[data-layer=base]');
   const frameBox=await loc('.frame').boundingBox();

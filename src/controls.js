@@ -58,15 +58,16 @@ export const limits={
   powerW:[.1,150,.1],powerH:[.1,150,.1],powerR:[0,75,.05],powerX:[-50000,50000,.1],powerY:[-50000,50000,.1],
   ...Object.assign({},...Object.values(undersideKeys).flatMap(keys=>Object.values(keys).map(openingLimits))),
   areaX:[-50000,50000,.1],areaY:[-50000,50000,.1],areaW:[.1,2000,.1],areaH:[.1,2000,.1],
-  areaR:[0,1000,.1],areaAngle:[-360,360,1],areaWall:[.1,20,.1],areaEdgeR:[.1,20,.1],
-  earCount:[1,8,1],earDepth:[3.8,20,.1],earWidth:[3,30,.1],earHoleD:[1,10,.1],
-  pcbEarCount:[1,8,1],pcbEarDepth:[3.8,20,.1]
+  areaR:[0,1000,.1],areaAngle:[-360,360,1],areaWall:[.1,20,.1],areaEdgeWall:[.1,20,.1],areaEdgeR:[.1,20,.1],
+  earCount:[1,8,1],earDepth:[3.8,20,.1],earWidth:[3,30,.1],
+  pcbSlotSize:[4,30,.1]
 };
 export const options={
   origin:{tl:'板框左上角',tr:'板框右上角',center:'板框中心',bl:'板框左下角',br:'板框右下角',custom:'自定义坐标'},
   socketModel:{'CPG151101S11-16':'CPG151101S11-16',custom:'自定义矩形'},padType:{sheet:'整板',single:'独立单键'},
-  earStyle:{none:'无耳朵',gasket:'Gasket 弹扣耳',round:'圆角支撑耳',screw:'螺孔安装耳'},
+  earStyle:{none:'无耳朵',gasket:'Gasket 弹扣耳',t:'T 型耳'},
   earSides:{topBottom:'上下两边',leftRight:'左右两边',all:'四边'},
+  earPlacement:{auto:'自动均布',custom:'自定义位置'},
   stabProfile:{
     dwg:'公差宽松版',
     gateron:'佳达隆 KS-51 官方版',
@@ -116,6 +117,9 @@ const num=(cfg,key,label,prefix='',suffix='',stepper=false)=>{
     <span>${suffix}</span>${stepper?stepButton(1,'增大'):''}</div>`;
 };
 const numberRow=(cfg,key,name,tip='',picker='')=>row(name,num(cfg,key,name,'','mm',true),tip,picker);
+const countRow=(cfg,key,name,tip='')=>row(name,num(cfg,key,name,'','',true),tip);
+const textRow=(cfg,key,name,placeholder,tip='')=>row(name,
+  `<div class="number"><input type="text" aria-label="${name}" value="${esc(cfg[key]??'')}" data-cfg="${key}" placeholder="${placeholder}"></div>`,tip);
 const angleRow=(cfg,key)=>row('旋转角度',num(cfg,key,'旋转角度','','°',true));
 const pair=(cfg,name,a,b,lock,p1='X',p2='Y',tip='',picker='')=>row(name,num(cfg,a,name+p1,p1)+
   (lock?`<button class="chain ${cfg[lock]?'on':''}" data-toggle="${lock}" title="${cfg[lock]?'解除联动':'同步尺寸'}">${icon(cfg[lock]?'link':'unlink')}</button>`:
@@ -197,20 +201,32 @@ export function controls(c,layer,closed,g) {
       row('耳朵样式',select('earStyle',c.earStyle,options.earStyle,'耳朵样式'))+
       (c.earStyle!=='none'?
         row('耳朵位置',select('earSides',c.earSides,options.earSides,'耳朵位置'))+
-        numberRow(c,'earCount','每边数量','按板边长度自动分布，空间不足时自动减少')+
+        row('位置模式',select('earPlacement',c.earPlacement,options.earPlacement,'耳朵位置模式'))+
+        (c.earPlacement==='auto'?
+          countRow(c,'earCount','每边数量','按板边长度自动分布，空间不足时自动减少'):
+          (['top','bottom','left','right'].filter(side=>
+            c.earSides==='all' || (c.earSides==='topBottom'?side==='top'||side==='bottom':side==='left'||side==='right')
+          ).map(side=>{
+            const labels={top:'上边位置',bottom:'下边位置',left:'左边位置',right:'右边位置'};
+            const distance={top:'距左边',bottom:'距左边',left:'距上边',right:'距上边'}[side];
+            const key='ear'+side[0].toUpperCase()+side.slice(1)+'Positions';
+            return textRow(c,key,labels[side],'如 40, 120, 200',
+              `${distance}的安装耳中心坐标，用逗号分隔；每个数值生成一个耳朵，单位 mm`);
+          }).join('')+
+          '<p class="profile-note">位置以安装耳中心计算；留空表示该边不生成耳朵，可直接增删数值调整数量。</p>'))+
         numberRow(c,'earDepth','伸出量','从基础板框向外伸出的距离，单位 mm')+
-        (c.earStyle==='gasket'?'':numberRow(c,'earWidth','耳朵宽度','圆角支撑耳或螺孔耳的外侧宽度，单位 mm'))+
-        (c.earStyle==='screw'?numberRow(c,'earHoleD','安装孔径','用于外壳螺柱或螺丝固定，单位 mm'):''):''),
+        (c.earStyle==='t'?numberRow(c,'earWidth','T 型宽度','T 型耳外侧横梁的总宽度，单位 mm'):''):''),
       closed);
   } else if(layer==='pcb') {
-    settings=section('pcb','pcb','PCB 板框',pitch+
+    settings=section('pcb','pcb','PCB板框',pitch+
+      row('PCB 开槽',toggle('pcbCuts',c.pcbCuts,'PCB 开槽'),
+        '生成方便 PCB layout 定位的方形轴槽、磁吸口和开关键槽；关闭后只保留外形层')+
+      (c.pcbCuts?
+        numberRow(c,'pcbSlotSize','方形轴槽边长','每个轴位生成一个无圆角的简单方形定位槽，单位 mm')+
+        openingControls(c,g.openings)+powerFields:'')+
       row('Gasket 耳朵',toggle('pcbEars',c.pcbEars,'PCB Gasket 耳朵'),
-        '按照参考 PCB 板框生成带回扣的 Gasket 弹性耳')+
-      (c.pcbEars?
-        numberRow(c,'pcbEarCount','每边数量','上下板边各生成的数量，空间不足时自动减少')+
-        numberRow(c,'pcbEarDepth','耳朵伸出量','相对 PCB 基础板框向外伸出的距离，单位 mm'):'')+
-      row('轴脚翻转',toggle('reverse',c.reverse,'PCB 轴脚翻转'),'与轴下垫的轴脚方向同步')+
-      '<p class="profile-note">基础板框与配列包围框一致，轴孔按 PCB 参考尺寸生成</p>',
+        '按参考 DXF 生成上下各 4 个带回扣的 Gasket 弹性耳')+
+      '<p class="profile-note">外形与 Gasket 耳朵按参考 DXF 建模；开槽分别位于 PCBSLOT、MAGNET、POWER 图层，方便导入 PCB 软件作定位参考。</p>',
       closed);
   } else if (layer==='socket') {
     settings=section(layer,layer,'轴座棉',row('轴座型号',select('socketModel',c.socketModel,options.socketModel,'轴座型号'))+pitch+orient+
@@ -258,8 +274,10 @@ export function controls(c,layer,closed,g) {
         numberRow(c,'cornerNotchR','右上角圆角'):''):''),closed,
     `<button class="edge-lock ${c.lockEdge?'on':''}" data-toggle="lockEdge" title="切换统一或分边设置" aria-label="四边联动" aria-pressed="${c.lockEdge}">${icon(c.lockEdge?'link':'unlink')}<span>${c.lockEdge?'四边联动':'独立四边'}</span></button>`);
   const areaEdge=row('板边开槽薄壁检测',toggle('areaEdgeMerge',c.areaEdgeMerge,'检测并消除自定义槽与外板边之间的薄壁'),
-    '自定义槽距板边小于该槽的薄壁厚度时，将槽打通到板边并生成相切圆弧')+
-    (c.areaEdgeMerge?numberRow(c,'areaEdgeR','过渡圆弧半径',
+    '自定义槽距板边小于检测壁厚时，将槽打通到板边并生成相切圆弧')+
+    (c.areaEdgeMerge?numberRow(c,'areaEdgeWall','检测壁厚',
+      '统一检测自定义槽与板边之间的最小壁厚；单个槽设置非默认薄壁厚度时优先使用该槽的值，单位 mm')+
+      numberRow(c,'areaEdgeR','过渡圆弧半径',
       '圆弧同时与直板边及槽的垂直边相切，单位 mm')+
       '<output id="areaEdgeInfo" aria-live="polite"></output>':'');
   return frame+settings+section('areas','areas','自定义开槽区',areaEdge+areaTools(g.areas),closed,'',!g.areas.length);
@@ -283,7 +301,7 @@ export function areaControls(a,i) {
     (a.shape==='circle'?numberRow(a,'areaW','直径'):pair(a,'尺寸','areaW','areaH',null,'宽','高')+
       (a.shape==='rect'?numberRow(a,'areaR','圆角半径'):'')+angleRow(a,'areaAngle'))+
     numberRow(a,'areaWall','薄壁厚度',
-      '此槽距板边小于该值时，自动打通到板边并生成相切圆弧，单位 mm');
+      '此槽距板边小于该值时自动打通；保持默认 1.2 mm 时跟随板边检测壁厚，单位 mm');
 }
 
 export function keyControls(k,c,edit,origin,layer) {

@@ -131,7 +131,8 @@ export function preview({select,place,position:pick,model}) {
     $('#warnings').title=g.warnings.join('；');
     const legends=[];
     if(g.frame) legends.push('<span class="frame-legend"><i class="board"></i>板框</span>');
-    if(!base) legends.push(`<span><i></i>${({plate:'轴孔',pcb:'轴孔',socket:'轴座孔',foam:'避让孔',pad:'轴脚孔'})[g.layer]}</span>`);
+    if(!base && (g.layer!=='pcb' || g.cuts.some(c=>c.kind==='pcbslot')))
+      legends.push(`<span><i></i>${({plate:'轴孔',pcb:'方形轴槽',socket:'轴座孔',foam:'避让孔',pad:'轴脚孔'})[g.layer]}</span>`);
     if(g.cuts.some(c=>c.kind==='magnet'))legends.push('<span><i></i>磁吸接口</span>');
     if(g.cuts.some(c=>c.kind==='controller'))legends.push('<span><i></i>主控模块</span>');
     if(g.cuts.some(c=>c.kind==='contact'))legends.push('<span><i class="contact"></i>旋风轴触点</span>');

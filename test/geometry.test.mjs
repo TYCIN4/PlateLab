@@ -36,7 +36,8 @@ test('3D meshes use through-cuts, independent pads and clipped custom holes',()=
     const g=make(sample,{}, {},layer);
     const mesh=modelGeometry(g);
     assert.equal(mesh.parameters.shapes.length,1);
-    assert.equal(mesh.parameters.shapes[0].holes.length,g.cuts.length);
+    // The default PCB magnet opening slightly overlaps one square positioning slot.
+    assert.equal(mesh.parameters.shapes[0].holes.length,layer==='pcb'?g.cuts.length-1:g.cuts.length);
     mesh.computeBoundingBox();
     const {min,max}=mesh.boundingBox;
     const {l,t,r,b}=g.bounds;
@@ -52,22 +53,36 @@ test('3D meshes use through-cuts, independent pads and clipped custom holes',()=
   assert.equal(clipped[0].holes.length,1);
   assert.equal(modelGeometry(make('["A"]',{}, {},'base',[{...circle,areaW:50}])),null);
 });
-test('PCB is a generated cutting and 3D layer with switch holes independent of pad clearances',()=>{
+test('PCB板框 generates optional square layout slots plus magnet and power positioning cuts',()=>{
   assert.deepEqual(Object.keys(modelLayers),['plate','foam','pad','pcb','socket','base']);
   assert.deepEqual(Object.keys(layers),['plate','foam','pad','pcb','socket','base']);
   assert.equal(defaults.pcbThickness,1.2);
   const raw='[{r:25},"A","B","C"]',edits={0:{reverse:true},1:{open:false}};
-  const pcb=make(raw,{padType:'single',legs:false,pinD:4,centerD:6},edits,'pcb');
+  const pcb=make(raw,{padType:'single',legs:false,pinD:4,centerD:6,magnet:false,powerSlot:false},edits,'pcb');
   assert.ok(pcb.frame);
-  assert.deepEqual(pcb.cuts,make(raw,{},edits,'pad').cuts.filter(c=>c.kind==='pin'));
-  assert.equal(modelShapes(pcb)[0].holes.length,10);
+  assert.equal(pcb.cuts.length,2);
+  assert.ok(pcb.cuts.every(c=>c.kind==='pcbslot' && c.points.length===4 && c.points.every(p=>!p[2])));
+  const {cx,cy}=pcb.keys[0];
+  assert.ok(pcb.cuts[0].points.every(([x,y])=>Math.abs(Math.hypot(x-cx,y-cy)-7*Math.SQRT2)<1e-6));
+  assert.equal(modelShapes(pcb)[0].holes.length,2);
   assert.deepEqual(pcb.warnings,[]);
+  const plain=make(raw,{pcbCuts:false,pcbEars:false},edits,'pcb');
+  assert.equal(plain.frame.points.length,8);
+  assert.deepEqual(plain.cuts,[]);
+  const reference=make(sample,{},{},'pcb');
+  assert.deepEqual(reference.cuts.reduce((count,cut)=>(count[cut.kind]=(count[cut.kind]??0)+1,count),{}),
+    {pcbslot:90,magnet:1,power:1});
+  assert.deepEqual(reference.warnings,[]);
+  for(const cad of [new DxfParser().parseSync(dxf(reference)),readDwg(dwg(reference))]){
+    for(const [layer,count] of [['PCBSLOT',90],['MAGNET',1],['POWER',1]])
+      assert.equal(cad.entities.filter(e=>e.layer===layer).length,count);
+  }
 });
 test('PCB reproduces the reference gasket ears and keeps them independently switchable',()=>{
-  const plain=make(sample,{pcbEars:false}, {},'pcb');
+  const plain=make(sample,{pcbEars:false,pcbCuts:false}, {},'pcb');
   assert.equal(plain.frame.points.length,8);
   assert.deepEqual(plain.bounds,{l:0,t:0,r:347.6625,b:119.0625});
-  const ears=make(sample,{}, {},'pcb');
+  const ears=make(sample,{pcbCuts:false}, {},'pcb');
   assert.equal(ears.frame.points.length,136);
   assert.equal(ears.frame.points.filter(point=>point[2]).length,76);
   assert.ok(Math.abs(ears.bounds.t+4.9)<1e-6);
@@ -76,11 +91,8 @@ test('PCB reproduces the reference gasket ears and keeps them independently swit
   assert.match(svg(ears),/width="347\.6625mm" height="128\.8625mm" viewBox="0 -4\.9 347\.6625 128\.8625"/);
   assert.match(dxf(ears),/\$EXTMIN\s+10\s+0(?:\.0+)?\s+20\s+-123\.9625/);
   assert.equal(modelShapes(ears)[0].holes.length,ears.cuts.length);
-  const deeper=make(sample,{pcbEarDepth:6}, {},'pcb');
-  assert.ok(Math.abs(deeper.bounds.t+6)<1e-6);
-  assert.ok(Math.abs(deeper.bounds.b-125.0625)<1e-6);
 });
-test('plate ears support reference gasket, rounded support and screw-hole styles',()=>{
+test('plate ears support reference gasket and T styles with fully custom side positions',()=>{
   const makeEar=values=>make(sample,{earStyle:'gasket',...values});
   const none=makeEar({earStyle:'none'});
   assert.equal(none.frame.points.length,16);
@@ -88,15 +100,21 @@ test('plate ears support reference gasket, rounded support and screw-hole styles
   const gasket=makeEar({earSides:'topBottom'});
   assert.equal(gasket.frame.points.length,144);
   assert.ok(Math.abs(gasket.bounds.t+4.9)<1e-6 && Math.abs(gasket.bounds.b-123.9625)<1e-6);
-  const round=makeEar({earStyle:'round',earSides:'leftRight',earCount:3,earWidth:8});
-  assert.deepEqual(round.cuts.filter(c=>c.kind==='ear'),[]);
-  assert.ok(Math.abs(round.bounds.l+4.9)<1e-6 && Math.abs(round.bounds.r-352.5625)<1e-6);
-  const screw=makeEar({earStyle:'screw',earSides:'topBottom',earHoleD:3.2});
-  const holes=screw.cuts.filter(c=>c.kind==='ear');
-  assert.equal(holes.length,8);
-  assert.ok(holes.every(hole=>Math.abs(hole.r-1.6)<1e-6));
-  assert.ok(holes.every(hole=>hole.cy<0||hole.cy>119.0625));
-  assert.equal(modelShapes(screw)[0].holes.length,screw.cuts.length);
+  const tee=makeEar({earStyle:'t',earSides:'leftRight',earCount:3,earWidth:8});
+  assert.deepEqual(tee.cuts.filter(c=>c.kind==='ear'),[],'T ears never drill mounting holes');
+  assert.ok(Math.abs(tee.bounds.l+4.9)<1e-6 && Math.abs(tee.bounds.r-352.5625)<1e-6);
+  assert.ok(tee.frame.points.length>16);
+  const custom=makeEar({
+    earStyle:'t',earPlacement:'custom',earSides:'topBottom',
+    earTopPositions:'50, 120',earBottomPositions:'200',
+    earLeftPositions:'',earRightPositions:''
+  });
+  assert.ok(Math.abs(custom.bounds.t+4.9)<1e-6 && Math.abs(custom.bounds.b-123.9625)<1e-6);
+  assert.deepEqual(custom.warnings,[]);
+  const invalid=makeEar({earStyle:'t',earPlacement:'custom',earTopPositions:'1, 50, 999'});
+  assert.match(invalid.warnings.join(),/上边有 2 个安装耳位置无效或超出板边/);
+  const duplicate=makeEar({earStyle:'t',earPlacement:'custom',earTopPositions:'50, 50, 120'});
+  assert.match(duplicate.warnings.join(),/上边存在重合的安装耳位置/);
   const four=makeEar({earSides:'all',earCount:2});
   assert.ok(four.bounds.l<0 && four.bounds.t<0 && four.bounds.r>347.6625 && four.bounds.b>119.0625);
   const small=make('["A"]',{earStyle:'gasket',earCount:4}, {},'plate');
@@ -432,7 +450,7 @@ test('slot styles, rotation, per-switch overrides and independent layers',()=>{
   for(const l of Object.keys(layers)){
     const g=make(sample,{}, {},l);
     assert.deepEqual(g.warnings,[]);
-    assert.equal(g.cuts.length,{plate:138,pcb:450,socket:92,foam:91,pad:537,base:1}[l]);
+    assert.equal(g.cuts.length,{plate:138,pcb:92,socket:92,foam:91,pad:537,base:1}[l]);
   }
   const pad=make(sample,{padType:'single'}, {},'pad');
   assert.equal(pad.frame,null);
@@ -590,8 +608,10 @@ test('power openings match the plate, with thin-wall merging only on foam',()=>{
       assert.equal(power(make(sample,{...cfg,powerSlot:false},{},layer)),undefined);
       assert.ok(power(make('["A","B"]',{extraPower:true,powerW:1}, {},layer)));
     }
-    for(const layer of ['pcb','socket','base','pad'])
+    for(const layer of ['socket','base','pad'])
       assert.equal(power(make(sample,{...cfg,padType:'single'}, {},layer)),undefined);
+    assert.ok(power(make(sample,cfg,{},'pcb')),'PCB uses the power slot as a positioning opening');
+    assert.equal(power(make(sample,{...cfg,pcbCuts:false},{},'pcb')),undefined);
   }
   const merged=make(sample,{powerX:5},{},'foam');
   assert.deepEqual(merged.warnings,[]);
@@ -1199,6 +1219,12 @@ test('custom edge openings remove thin walls and join perpendicular edges with t
   assert.deepEqual(safe.areaEdgeStats,{opened:0,blocked:0});
   assert.equal(safe.cuts.filter(c=>c.kind==='custom').length,1);
   assert.equal(safe.frame.points.length,8);
+  const thicker=makeEdge({...area,areaY:3.2},{areaEdgeWall:1.3});
+  assert.deepEqual(thicker.areaEdgeStats,{opened:1,blocked:0});
+  assert.equal(thicker.cuts.filter(c=>c.kind==='custom').length,0);
+  const perSlot=makeEdge({...area,areaY:3.2,areaWall:1.1},{areaEdgeWall:1.3});
+  assert.deepEqual(perSlot.areaEdgeStats,{opened:0,blocked:0});
+  assert.equal(perSlot.cuts.filter(c=>c.kind==='custom').length,1);
 
   const narrow=makeEdge({...area,areaWall:.8});
   assert.deepEqual(narrow.areaEdgeStats,{opened:0,blocked:0});

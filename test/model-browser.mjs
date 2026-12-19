@@ -232,7 +232,7 @@ try {
   }
   await page.setViewportSize({width:1440,height:900});await pixels();
   assert.notEqual(exploded,start);
-  assert.deepEqual(await loc('#modelLegend span').allTextContents(),['定位板','填充棉','轴下垫','PCB','轴座棉','底棉']);
+  assert.deepEqual(await loc('#modelLegend span').allTextContents(),['定位板','填充棉','轴下垫','PCB板框','轴座棉','底棉']);
   assert.equal(await loc('[data-cfg=pcbThickness]').inputValue(),'1.2');
   assert.match(await loc('#modelInfo').textContent(),/6 层 · 总厚度 10\.7 mm/);
   await click('[data-visible=pcb]');
@@ -250,7 +250,7 @@ try {
   const dims=new Box3().setFromObject(glb.scene).getSize(new Vector3());
   assert.ok(dims.distanceTo(new Vector3(.3476625,.0972,.1288625))<.000001,JSON.stringify(dims));
   const extent=(scene,name)=>new Box3().setFromObject(scene.getObjectByName(name));
-  const pcb=extent(glb.scene,'PCB');
+  const pcb=extent(glb.scene,'PCB板框');
   assert.ok(Math.abs(pcb.max.y-pcb.min.y-.0012)<1e-7);
   assert.ok(Math.abs(pcb.min.y-extent(glb.scene,'轴座棉').max.y-.022)<1e-7);
   assert.ok(Math.abs(extent(glb.scene,'轴下垫').min.y-pcb.max.y-.022)<1e-7);
@@ -280,7 +280,7 @@ try {
   await checkStep('stack',6,6);
   const stacked=await save('glb');
   const {scene}=await new GLTFLoader().parseAsync(stacked.buffer.slice(stacked.byteOffset,stacked.byteOffset+stacked.byteLength),'');
-  assert.ok(Math.abs(extent(scene,'PCB').min.y-.004)<1e-7);
+  assert.ok(Math.abs(extent(scene,'PCB板框').min.y-.004)<1e-7);
   assert.ok(Math.abs(extent(scene,'轴下垫').min.y-.0052)<1e-7);
   for(const layer of ['plate','foam','pad','socket','base'])await click(`[data-visible=${layer}]`);
   assert.ok(await loc('[data-visible=pcb]').isDisabled());

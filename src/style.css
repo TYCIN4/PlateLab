@@ -104,6 +104,8 @@ textarea{display:block;resize:vertical;border:1px solid #dce3e8;outline:none;wid
 .number span:first-child:not(:empty){padding-left:9px}
 .number span:not(:empty):not(:first-child){margin-right:9px}
 .number input{width:100%;min-width:0;flex:1;height:100%;text-align:center;background:none;border:0;outline:0;font-family:"Segoe UI",Arial,sans-serif;font-size:13px;font-variant-numeric:tabular-nums;font-weight:500;padding:0 2px;appearance:textfield;-moz-appearance:textfield}
+.number input[type=text]{text-align:left;padding:0 9px;font-size:12px;font-variant-numeric:normal}
+.language{min-width:38px;padding:0 6px;font-size:12px;font-weight:650;color:var(--teal)}
 .number input::-webkit-inner-spin-button,.number input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .number button{height:100%;min-width:31px;color:#72818f;border-radius:5px 0 0 5px;border-right:1px solid #edf0f3}
 .number button:last-child{border:0;border-left:1px solid #edf0f3;border-radius:0 5px 5px 0}
@@ -148,7 +150,10 @@ article.light{
   --dim:#79909e;--dimtext:#415765;--ui:#fff;--border:#d5dfe5;--tool:#505e69;--uh:#edf3f6;
   --active:#008474;--activebg:#d8f5ef;--label:#427367
 }
-.layerbar{justify-content:space-between;min-height:54px;padding:0 24px;border-bottom:1px solid var(--rule)}
+.layerbar{justify-content:space-between;min-height:54px;padding:0 24px;border-bottom:1px solid var(--rule);min-width:0}
+#layers{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+#layers button{flex:none}
+#layers::-webkit-scrollbar{display:none}
 #dimension{width:120px;flex:none;margin-left:18px}
 #dimension .icon{width:15px;height:15px}
 .layerbar .live{margin-left:auto}
@@ -186,7 +191,7 @@ article:not(.is3d) :is(.model-only,#modelLegend),.is3d :is(#canvas,.select-tools
 #modelSettings [data-scroll]{display:none}
 #modelSettings [data-scroll="1"]{order:1}
 #modelSettings .rows{display:flex;align-items:center;margin:0;flex:1;gap:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#cbd5db transparent}
-.model-row{display:flex;flex:1 0 auto;align-items:center;justify-content:center;gap:4px;padding:5px 7px;white-space:nowrap;font-size:12px;color:#43505d}
+.model-row{display:flex;flex:1 0 auto;align-items:center;justify-content:center;gap:2px;padding:5px 5px;white-space:nowrap;font-size:12px;color:#43505d}
 .model-row+.model-row{border-left:1px solid var(--rule)}
 .model-row .number{width:62px;height:28px;color:var(--ink)}
 .model-row .number input{font-size:12px;padding:0 1px}
@@ -206,7 +211,7 @@ article:not(.is3d) :is(.model-only,#modelLegend),.is3d :is(#canvas,.select-tools
 @container (max-width:1230px){
   #modelSettings section{padding:0 6px;gap:4px;min-height:44px}
   #modelSettings .chev{margin-left:-4px}
-  .model-row{padding:4px 3px;gap:3px}
+  .model-row{padding:4px 2px;gap:2px}
   .model-row .number{width:56px}
 }
 @container (max-width:1109px){
@@ -218,7 +223,7 @@ article:not(.is3d) :is(.model-only,#modelLegend),.is3d :is(#canvas,.select-tools
   .model-row{padding:4px 1px;font-size:11px}
   .model-row [type=color]{width:14px;height:14px}
   .model-row button[data-visible]{min-width:17px}
-  .model-row .number{width:51px}
+  .model-row .number{width:49px}
   .model-row .number input{font-size:11px}
   .model-row .number span:last-of-type{margin-right:2px}
 }
