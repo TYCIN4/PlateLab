@@ -6,7 +6,7 @@ import { preview } from './preview.js';
 import { createModelView } from './model-view.js';
 import { layoutEditor } from './editor.js';
 import {
-  GITHUB_CLIENT_ID, GITHUB_OAUTH_PROXY, beginDeviceFlow, pollDeviceToken, githubUser,
+  GITHUB_OAUTH_PROXY, githubOAuthStartUrl, githubOAuthOrigin, githubUser,
   readGitHubAuth, saveGitHubAuth, clearGitHubAuth,
   recordPresetDeleted, syncPresetGist
 } from './github.js';
@@ -619,81 +619,65 @@ async function adoptGitHubToken(token,user){
   if(ok)toast('已连接 GitHub，预设已同步');
   return ok;
 }
-function tokenLoginGitHub(){
-  dialog('连接 GitHub',
-    `<div class="github-device">
-      <p>打开 GitHub 创建一个仅用于 PlateLab 的经典令牌，并勾选 <b>gist</b> 与 <b>read:user</b> 权限：</p>
-      <button id="githubTokenPage" class="primary github-open" type="button">${icon('link')}打开 GitHub 令牌页面</button>
-      <label for="githubTokenInput">访问令牌</label>
-      <div class="file-name"><input id="githubTokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 ghp_... 或 github_pat_..."></div>
-      <p class="muted">令牌只保存在当前浏览器，可在 GitHub 设置中随时撤销；不要粘贴他人的令牌。</p>
-      <div id="githubTokenError" class="error" role="alert"></div>
-    </div>`,
-    icon('cloud')+'连接',async()=>{
-      const input=$('#githubTokenInput'),error=$('#githubTokenError'),token=input.value.trim();
-      if(token.length<20 || /\s/.test(token)){
-        error.textContent='请输入完整的 GitHub 访问令牌。';
-        return false;
-      }
-      error.textContent='';
-      try{
-        const user=await githubUser(token);
-        await adoptGitHubToken(token,user);
-        return true;
-      }catch(failure){
-        error.textContent=failure.status===401?'令牌无效或已过期，请重新生成。':`连接失败：${failure.message}`;
-        return false;
-      }
-    },true);
-  const input=$('#githubTokenInput');
-  $('#githubTokenPage').onclick=()=>window.open('https://github.com/settings/tokens/new?scopes=gist%2Cread%3Auser&description=PlateLab%20Presets','_blank','noopener');
-  input.focus();
-}
-async function deviceLoginGitHub(){
-  if(!GITHUB_CLIENT_ID){toast('尚未配置 GitHub OAuth Client ID');return;}
-  const button=$('#githubLogin');
-  button.disabled=true;
-  const controller=new AbortController();
-  let accepted=false;
-  try{
-    const flow=await beginDeviceFlow({clientId:GITHUB_CLIENT_ID,signal:controller.signal});
-    dialog('登录 GitHub',
-      `<div class="github-device">
-        <p>在 GitHub 授权页面输入下面的设备码：</p>
-        <div class="github-code"><code id="githubUserCode"></code><button id="githubCopyCode" title="复制设备码" aria-label="复制设备码">${icon('copy')}</button></div>
-        <button id="githubOpenVerify" class="primary github-open">${icon('cloud')}打开 GitHub 授权页面</button>
-        <p class="muted" id="githubDeviceStatus">等待你完成授权，本窗口会自动检查。</p>
-      </div>`,
-      icon('cloud')+'等待授权…',()=>false,true);
-    $('#githubUserCode').textContent=flow.user_code;
-    $('#githubCopyCode').onclick=async()=>{
-      try{await navigator.clipboard.writeText(flow.user_code);toast('设备码已复制');}
-      catch{toast('复制失败，请手动选择设备码');}
-    };
-    $('#githubOpenVerify').onclick=()=>window.open(flow.verification_uri,'_blank','noopener');
-    $('#confirm').disabled=true;
-    modal.addEventListener('close',()=>{if(!accepted)controller.abort();},{once:true});
-    const token=await pollDeviceToken(flow,{
-      clientId:GITHUB_CLIENT_ID,signal:controller.signal,
-      onWait:(interval,text)=>{$('#githubDeviceStatus').textContent=`${text} · 每 ${interval} 秒自动检查`;}
-    });
-    accepted=true;modal.close();
-    const user=await githubUser(token);
-    await adoptGitHubToken(token,user);
-  }catch(error){
-    if(error.name==='AbortError')toast('已取消 GitHub 登录');
-    else{
-      if(modal.open)modal.close();
-      toast(`GitHub 登录失败：${error.message}`);
-    }
-  }finally{
-    button.disabled=false;
-    if(!githubAuth)renderGitHubAccount();
-  }
-}
 function loginGitHub(){
-  if(GITHUB_OAUTH_PROXY)return deviceLoginGitHub();
-  return tokenLoginGitHub();
+  if(!GITHUB_OAUTH_PROXY){toast('GitHub 一键登录服务尚未配置');return;}
+  let startUrl,oauthOrigin;
+  try{
+    startUrl=githubOAuthStartUrl();
+    oauthOrigin=githubOAuthOrigin();
+  }catch(error){
+    toast(error.message);
+    return;
+  }
+  const button=$('#githubLogin');
+  const popup=window.open(startUrl,'PlateLabGitHubOAuth','popup=yes,width=720,height=780');
+  if(!popup){
+    toast('浏览器阻止了 GitHub 登录窗口，请允许 PlateLab 弹出窗口后重试');
+    return;
+  }
+  button.disabled=true;
+  let settled=false,timer;
+  const detach=({closePopup=true,enable=true}={})=>{
+    window.removeEventListener('message',onMessage);
+    clearInterval(timer);
+    if(closePopup && !popup.closed)popup.close();
+    if(enable)button.disabled=false;
+  };
+  const cancel=()=>{
+    if(settled)return;
+    settled=true;
+    detach();
+    toast('已取消 GitHub 登录');
+  };
+  const onMessage=async event=>{
+    if(settled || event.origin!==oauthOrigin || event.source!==popup || event.data?.type!=='platelab-github-auth')return;
+    settled=true;
+    detach();
+    const failure=String(event.data.error||'').trim();
+    if(failure){
+      toast(`GitHub 登录失败：${failure.slice(0,180)}`);
+      if(!githubAuth)renderGitHubAccount();
+      return;
+    }
+    const token=typeof event.data.token==='string'?event.data.token:'';
+    if(token.length<20 || /\s/.test(token)){
+      button.disabled=false;
+      toast('GitHub 登录失败：未收到有效凭据');
+      return;
+    }
+    try{
+      const user=await githubUser(token);
+      await adoptGitHubToken(token,user);
+    }catch(error){
+      toast(`GitHub 登录失败：${error.message}`);
+    }finally{
+      button.disabled=false;
+      if(!githubAuth)renderGitHubAccount();
+    }
+  };
+  window.addEventListener('message',onMessage);
+  timer=setInterval(()=>{if(popup.closed)cancel();},500);
+  if(popup.closed)cancel();
 }
 function editPreset(rename) {
   const current=userPresets.get(sourceId);

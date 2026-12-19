@@ -8,22 +8,6 @@ export const GIST_FILENAME='platelab-presets.json';
 export const GIST_DESCRIPTION='PlateLab 预设同步（由 PlateLab 自动维护）';
 
 const API='https://api.github.com';
-const OAUTH_BASE=GITHUB_OAUTH_PROXY.replace(/\/+$/,'');
-const DEVICE_CODE=OAUTH_BASE?`${OAUTH_BASE}/device/code`:'https://github.com/login/device/code';
-const ACCESS_TOKEN=OAUTH_BASE?`${OAUTH_BASE}/device/token`:'https://github.com/login/oauth/access_token';
-
-function abortError(){
-  return typeof DOMException==='function'?new DOMException('已取消','AbortError'):Object.assign(Error('已取消'),{name:'AbortError'});
-}
-
-function wait(ms,signal){
-  return new Promise((resolve,reject)=>{
-    if(signal?.aborted)return reject(abortError());
-    const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},ms);
-    const abort=()=>{clearTimeout(timer);reject(abortError());};
-    signal?.addEventListener('abort',abort,{once:true});
-  });
-}
 
 async function responseJson(response,label){
   let data;
@@ -37,51 +21,18 @@ async function responseJson(response,label){
   return data;
 }
 
-export async function beginDeviceFlow({clientId=GITHUB_CLIENT_ID,fetchImpl=fetch,signal}={}){
-  if(!clientId)throw Error('尚未配置 GitHub OAuth Client ID');
-  const response=await fetchImpl(DEVICE_CODE,{
-    method:'POST',
-    headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded'},
-    body:new URLSearchParams({client_id:clientId,scope:'gist read:user'}).toString(),
-    signal
-  });
-  const data=await responseJson(response,'GitHub 设备码请求');
-  if(!data.device_code || !data.user_code || !data.verification_uri)throw Error('GitHub 未返回有效的设备码');
-  return data;
+export function githubOAuthStartUrl(proxy=GITHUB_OAUTH_PROXY){
+  const base=String(proxy||'').trim().replace(/\/+$/,'');
+  if(!base)throw Error('GitHub 一键登录服务尚未配置');
+  return `${base}/api/oauth/start`;
 }
 
-export async function pollDeviceToken(flow,{clientId=GITHUB_CLIENT_ID,fetchImpl=fetch,signal,onWait,sleep=wait,deadline=Infinity}={}){
-  if(!clientId)throw Error('尚未配置 GitHub OAuth Client ID');
-  let interval=Math.max(1,Number(flow.interval)||5);
-  const expires=Date.now()+Math.min(Number(flow.expires_in)||900,900)*1000;
-  while(Date.now()<Math.min(expires,deadline)){
-    await sleep(interval*1000,signal);
-    const response=await fetchImpl(ACCESS_TOKEN,{
-      method:'POST',
-      headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded'},
-      body:new URLSearchParams({
-        client_id:clientId,
-        device_code:flow.device_code,
-        grant_type:'urn:ietf:params:oauth:grant-type:device_code'
-      }).toString(),
-      signal
-    });
-    const data=await responseJson(response,'GitHub 授权检查');
-    if(data.access_token)return data;
-    if(data.error==='authorization_pending'){
-      onWait?.(interval,'等待授权');
-      continue;
-    }
-    if(data.error==='slow_down'){
-      interval=Math.max(interval+5,Number(data.interval)||0);
-      onWait?.(interval,'GitHub 要求降低检查频率');
-      continue;
-    }
-    if(data.error==='access_denied')throw Error('你拒绝了 GitHub 授权');
-    if(data.error==='expired_token')throw Error('设备码已过期，请重新登录');
-    if(data.error)throw Error(data.error_description||data.error);
-  }
-  throw Error('授权等待超时，请重新登录');
+export function githubOAuthOrigin(proxy=GITHUB_OAUTH_PROXY){
+  const base=String(proxy||'').trim();
+  if(!base)throw Error('GitHub 一键登录服务尚未配置');
+  const url=new URL(base);
+  if(url.protocol!=='https:')throw Error('GitHub 一键登录服务必须使用 HTTPS');
+  return url.origin;
 }
 
 function apiHeaders(token,json=false){

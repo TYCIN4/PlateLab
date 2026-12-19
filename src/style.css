@@ -331,12 +331,6 @@ dialog.wide{width:min(780px,94vw)}
 #presetError{font-size:12px}
 #presetError:not(:empty){margin-top:-6px}
 .file-info{font:13px/1.7 var(--mono);background:#f3f6f7;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:5px}
-.github-device{display:grid;gap:14px}
-.github-device p{margin:0}
-.github-code{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 13px;border:1px solid var(--rule);border-radius:7px;background:#f6f8fa}
-.github-code code{font:700 24px/1 var(--mono);letter-spacing:.12em;color:var(--ink);user-select:all}
-.github-code button{width:32px;min-width:32px;height:32px;padding:0}
-.github-open{width:100%;height:38px}
 .muted,.notice{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.7}
 .notice{color:#b45917}
 .notice input{accent-color:var(--teal);vertical-align:middle}

@@ -2,6 +2,7 @@ node_modules/
 test-output/
 .pnpm-store/
 tmp/
+.vercel/
 
 # Local reference drawings and duplicate local build output
 *.DWG

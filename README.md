@@ -14,16 +14,21 @@ PlateLab 是一个单文件、离线可用的键盘配列编辑器与定位板�
 
 ## GitHub 预设同步
 
-点击“连接 GitHub 同步”，按窗口提示打开 GitHub 经典令牌页面，勾选 `gist` 与 `read:user` 后生成一次性访问令牌并粘贴回来。连接后工具会在该 GitHub 账号下查找或创建一个名为 `platelab-presets.json` 的 Secret Gist，用于保存预设：
+点击“GitHub 一键登录”，在 GitHub 授权窗口中确认授权，页面会自动返回 PlateLab 并开始同步。工具会在该 GitHub 账号下查找或创建一个名为 `platelab-presets.json` 的 Secret Gist，用于保存预设：
 
 - 同一 GitHub 账号可在不同浏览器和设备上恢复预设
 - 保存、重命名、删除和配列编辑器中的预设操作会自动同步
 - 未登录时所有预设仍只保存在当前浏览器
-- 可随时退出 GitHub 同步，本地预设不会因此删除；需要时可在 GitHub 设置中撤销该令牌
+- 可随时退出 GitHub 同步，本地预设不会因此删除；也可以随时在 GitHub 设置中撤销 PlateLab 的授权
 
-登录令牌仅保存在当前浏览器的 `localStorage` 中，不会写入仓库或发送给 GitHub 以外的服务。授权只申请 `gist` 和 `read:user` 权限。Secret Gist 不会公开列出，但拿到链接的人仍可能访问，请勿在其中保存密码等敏感信息。
+授权使用标准 OAuth 授权码流程，只申请 `gist` 和 `read:user` 权限。Client Secret 只保存在服务端环境变量中，不会进入网页、仓库、地址栏或浏览器历史记录。授权完成后，访问凭据保存在当前浏览器的 `localStorage` 中，不会发送给 GitHub 以外的服务。Secret Gist 不会公开列出，但拿到链接的人仍可能访问，请勿在其中保存密码等敏感信息。
 
-GitHub 的设备码接口不允许浏览器直接跨域读取，因此纯静态页面默认使用令牌连接。若后续部署了只转发设备码与令牌轮询的轻量同源代理，可将代理地址填入 `src/github.js` 的 `GITHUB_OAUTH_PROXY`，界面会自动改用设备码登录。不要把 Client Secret 放入前端代码。
+一键登录使用 `api/oauth/start.js` 与 `api/oauth/callback.js` 两个轻量服务端函数完成授权跳转和凭据交换。部署时设置以下服务端环境变量：
+
+- `GITHUB_CLIENT_SECRET`：GitHub OAuth App 的 Client Secret，只配置在服务端
+- `GITHUB_OAUTH_CALLBACK_URL`：OAuth App 中登记的完整回调地址，例如 `https://<project>.vercel.app/api/oauth/callback`
+
+最后把服务地址写入 `src/github.js` 的 `GITHUB_OAUTH_PROXY`，重新构建即可启用“GitHub 一键登录”。不要把 Client Secret 放入前端代码或提交到仓库。
 
 ## 开发与构建
 

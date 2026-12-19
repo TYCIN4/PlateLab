@@ -2,11 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PRESET_PREFIX, AUTH_KEY, META_KEY,
-  beginDeviceFlow, pollDeviceToken,
+  githubOAuthStartUrl, githubOAuthOrigin,
   readGitHubAuth, saveGitHubAuth, clearGitHubAuth,
   collectLocalPresets, recordPresetDeleted, mergePresetStates, applyMergedPresets,
   parsePresetPayload, syncPresetGist
 } from '../src/github.js';
+import startHandler from '../api/oauth/start.js';
+import callbackHandler from '../api/oauth/callback.js';
 
 class MemoryStorage {
   constructor(values={}){this.data=new Map(Object.entries(values));}
@@ -26,6 +28,18 @@ const put=(storage,entries)=>{
   }
 };
 const response=(data,status=200)=>({ok:status>=200&&status<300,status,json:async()=>data,text:async()=>typeof data==='string'?data:JSON.stringify(data)});
+const proxyResponse=()=>{
+  const output={headers:{},statusCode:200,body:''};
+  const response={
+    setHeader(name,value){output.headers[name.toLowerCase()]=value;return response;},
+    status(code){output.statusCode=code;return response;},
+    redirect(code,location){output.statusCode=code;output.headers.location=location;return response;},
+    json(value){output.body=JSON.stringify(value);output.json=value;return response;},
+    send(value){output.body=value;return response;},
+    end(){return response;}
+  };
+  return {response,output};
+};
 
 test('GitHub preset merge restores cloud entries, keeps newer edits and propagates deletions',()=>{
   const storage=new MemoryStorage();
@@ -71,29 +85,11 @@ test('GitHub preset payload validates format and timestamps',()=>{
   assert.throws(()=>parsePresetPayload('{"app":"Other"}'),/格式不兼容/);
 });
 
-test('GitHub device flow uses the device-code grants and handles pending/slow-down responses',async()=>{
-  const calls=[];
-  const fetchImpl=async(url,options)=>{
-    calls.push([url,options]);
-    if(url.endsWith('/login/device/code'))return response({
-      device_code:'dev',user_code:'ABCD-1234',verification_uri:'https://github.com/login/device',
-      expires_in:900,interval:5
-    });
-    const count=calls.filter(([u])=>u.endsWith('/login/oauth/access_token')).length;
-    if(count===1)return response({error:'authorization_pending'});
-    if(count===2)return response({error:'slow_down',interval:10});
-    return response({access_token:'token-123',token_type:'bearer'});
-  };
-  const flow=await beginDeviceFlow({clientId:'cid',fetchImpl});
-  assert.equal(flow.user_code,'ABCD-1234');
-  assert.match(calls[0][1].body,/scope=gist\+read%3Auser/);
-  const waits=[];
-  const data=await pollDeviceToken(flow,{clientId:'cid',fetchImpl,sleep:async()=>{},onWait:(seconds,text)=>waits.push([seconds,text])});
-  assert.equal(data.access_token,'token-123');
-  assert.deepEqual(waits[0], [5,'等待授权']);
-  assert.equal(waits[1][0],10);
-  const tokenCall=calls.at(-1)[1];
-  assert.match(tokenCall.body,/grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code/);
+test('GitHub one-click login builds the authorization URL and validates its HTTPS origin',()=>{
+  assert.equal(githubOAuthStartUrl('https://auth.platelab.example/'),'https://auth.platelab.example/api/oauth/start');
+  assert.equal(githubOAuthOrigin('https://auth.platelab.example/path'),'https://auth.platelab.example');
+  assert.throws(()=>githubOAuthStartUrl(''),/尚未配置/);
+  assert.throws(()=>githubOAuthOrigin('http://auth.platelab.example'),/必须使用 HTTPS/);
 });
 
 test('GitHub sync creates a secret gist for local presets and restores it on another device',async()=>{
@@ -174,4 +170,75 @@ test('GitHub auth stays in browser storage and can be cleared',()=>{
   assert.ok(storage.getItem(AUTH_KEY));
   clearGitHubAuth(storage);
   assert.equal(readGitHubAuth(storage),null);
+});
+
+test('GitHub OAuth proxy performs one-click authorization without exposing the client secret',async()=>{
+  const original=globalThis.fetch;
+  const originalSecret=process.env.GITHUB_CLIENT_SECRET;
+  const originalCallback=process.env.GITHUB_OAUTH_CALLBACK_URL;
+  process.env.GITHUB_CLIENT_SECRET='server-only-secret';
+  process.env.GITHUB_OAUTH_CALLBACK_URL='https://auth.platelab.example/api/oauth/callback';
+  const calls=[];
+  globalThis.fetch=async(url,options)=>{
+    calls.push([url,options]);
+    return response({access_token:'github-login-token',scope:'gist,read:user',token_type:'bearer'});
+  };
+  try{
+    const start=proxyResponse();
+    startHandler({
+      method:'GET',
+      headers:{referer:'https://tycin4.github.io/PlateLab/',host:'auth.platelab.example'}
+    },start.response);
+    assert.equal(start.output.statusCode,302);
+    assert.match(start.output.headers['cache-control'],/no-store/);
+    assert.match(start.output.headers['set-cookie'],/HttpOnly/);
+    assert.match(start.output.headers['set-cookie'],/Secure/);
+    const authorize=new URL(start.output.headers.location);
+    assert.equal(authorize.origin,'https://github.com');
+    assert.equal(authorize.searchParams.get('client_id'),'Ov23liI3BEq52TihhVUk');
+    assert.equal(authorize.searchParams.get('redirect_uri'),'https://auth.platelab.example/api/oauth/callback');
+    assert.equal(authorize.searchParams.get('scope'),'gist read:user');
+    const state=authorize.searchParams.get('state');
+    assert.match(state,/^[A-Za-z0-9_-]{32}$/);
+
+    const deniedStart=proxyResponse();
+    startHandler({method:'GET',headers:{referer:'https://evil.example/'}},deniedStart.response);
+    assert.equal(deniedStart.output.statusCode,403);
+
+    const invalidState=proxyResponse();
+    await callbackHandler({
+      method:'GET',
+      headers:{cookie:'platelab_oauth_state=wrong'},
+      query:{code:'code',state}
+    },invalidState.response);
+    assert.equal(invalidState.output.statusCode,400);
+    assert.equal(calls.length,0);
+
+    const callback=proxyResponse();
+    await callbackHandler({
+      method:'GET',
+      headers:{cookie:`platelab_oauth_state=${encodeURIComponent(state)}`},
+      query:{code:'temporary-code',state}
+    },callback.response);
+    assert.equal(callback.output.statusCode,200);
+    assert.equal(calls.length,1);
+    assert.equal(calls[0][0],'https://github.com/login/oauth/access_token');
+    const exchange=new URLSearchParams(calls[0][1].body);
+    assert.equal(exchange.get('client_id'),'Ov23liI3BEq52TihhVUk');
+    assert.equal(exchange.get('client_secret'),'server-only-secret');
+    assert.equal(exchange.get('code'),'temporary-code');
+    assert.equal(exchange.get('redirect_uri'),'https://auth.platelab.example/api/oauth/callback');
+    assert.match(callback.output.headers['cache-control'],/no-store/);
+    assert.match(callback.output.headers['set-cookie'],/Max-Age=0/);
+    assert.equal(callback.output.headers.location,undefined);
+    assert.match(callback.output.body,/tycin4\.github\.io/);
+    assert.match(callback.output.body,/github-login-token/);
+    assert.doesNotMatch(callback.output.body,/server-only-secret/);
+  }finally{
+    globalThis.fetch=original;
+    if(originalSecret===undefined)delete process.env.GITHUB_CLIENT_SECRET;
+    else process.env.GITHUB_CLIENT_SECRET=originalSecret;
+    if(originalCallback===undefined)delete process.env.GITHUB_OAUTH_CALLBACK_URL;
+    else process.env.GITHUB_OAUTH_CALLBACK_URL=originalCallback;
+  }
 });
