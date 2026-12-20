@@ -81,7 +81,7 @@ test('PCB板框 generates optional square layout slots plus magnet and power pos
   assert.ok(pcb.cuts[0].points.every(([x,y])=>Math.abs(Math.hypot(x-cx,y-cy)-7*Math.SQRT2)<1e-6));
   assert.equal(modelShapes(pcb)[0].holes.length,2);
   assert.deepEqual(pcb.warnings,[]);
-  const plain=make(raw,{pcbCuts:false,pcbEarStyle:'none'},edits,'pcb');
+  const plain=make(raw,{pcbCuts:false},edits,'pcb');
   assert.equal(plain.frame.points.length,8);
   assert.deepEqual(plain.cuts,[]);
   const positioned=make(sample,{},{},'pcb');
@@ -123,12 +123,11 @@ test('PCB板框 generates optional square layout slots plus magnet and power pos
   assert.deepEqual(adaptive.warnings,[]);
   assert.equal(modelShapes(adaptive)[0].holes.length,adaptive.cuts.length);
 });
-test('PCB board uses the reference top and bottom slots by default with optional ear controls',()=>{
-  assert.equal(defaults.pcbEarStyle,'gasket');
-  const plain=make(sample,{pcbCuts:false,pcbEarStyle:'none'}, {},'pcb');
+test('PCB ears default off and use the same square or snap profile controls',()=>{
+  const plain=make(sample,{pcbCuts:false}, {},'pcb');
   assert.equal(plain.frame.points.length,8);
   assert.deepEqual(plain.bounds,{l:0,t:0,r:347.6625,b:119.0625});
-  const ears=make(sample,{pcbCuts:false}, {},'pcb');
+  const ears=make(sample,{pcbCuts:false,pcbEarStyle:'gasket'}, {},'pcb');
   assert.equal(ears.frame.points.length,136);
   assert.equal(ears.frame.points.filter(point=>point[2]).length,76);
   assert.ok(Math.abs(ears.bounds.t+4.9)<1e-6);
@@ -220,7 +219,7 @@ test('98-key split numpad uses the supplied rows, vertical Enter and adaptive cu
   assert.ok(!g.cuts.some(c=>c.kind==='detail'));
   assert.ok(checkLinked(g).some(c=>range(c)[0]>15.25*defaults.pitchX));
   for(const layer of Object.keys(layers)){
-    const d=make(raw,layer==='pcb'?{pcbEarStyle:'none'}:{}, {},layer);
+    const d=make(raw,{}, {},layer);
     assert.deepEqual(d.warnings,[]);
     assert.equal(d.frame.points.length,8);
   }

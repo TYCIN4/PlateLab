@@ -37,7 +37,7 @@ function undersideDefaults(layer) {
 export const sectionDefaults = {
   areas:{areaEdgeMerge:false,areaEdgeWall:1.2,areaEdgeR:1},
   ears:earDefaults('ear'),
-  pcbEars:{...earDefaults('pcbEar'),pcbEarStyle:'gasket'},
+  pcbEars:earDefaults('pcbEar'),
   frame:{
     edgeL:0,edgeR:0,edgeT:0,edgeB:0,lockEdge:true,corner:2,
     origin:'tl',ox:0,oy:0,detail:true,notch:true,extraNotch:false,
