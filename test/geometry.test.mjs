@@ -86,28 +86,34 @@ test('PCB板框 generates optional square layout slots plus magnet and power pos
   assert.deepEqual(plain.cuts,[]);
   const positioned=make(sample,{},{},'pcb');
   assert.deepEqual(positioned.cuts.reduce((count,cut)=>(count[cut.kind]=(count[cut.kind]??0)+1,count),{}),
-    {pcbslot:90,pcbrail:21,magnet:1,power:1});
+    {pcbslot:90,pcbrail:32,magnet:1,power:1});
   assert.deepEqual(positioned.warnings,[]);
-  const complexSlots=positioned.cuts.filter(cut=>cut.kind==='pcbslot' && cut.points.length===40);
-  assert.equal(complexSlots.length,6);
-  assert.equal(positioned.cuts.filter(cut=>cut.kind==='pcbslot' && cut.points.length===4).length,84);
-  const topComplexSlot=complexSlots.find(cut=>
-    cut.points.some(([x,y])=>Math.abs(x-273.2)<1e-6 && Math.abs(y-40.3375)<1e-6));
-  assert.ok(topComplexSlot);
-  assert.ok(topComplexSlot.points.some(([x,y,bulge])=>
-    Math.abs(x-273.2)<1e-6 && Math.abs(y-40.3375)<1e-6 &&
-    Math.abs(bulge+Math.tan(Math.PI/8))<1e-6));
-  assert.equal(positioned.cuts.filter(cut=>cut.kind==='pcbrail').length,21);
+  assert.ok(positioned.cuts.filter(cut=>cut.kind==='pcbslot')
+    .every(cut=>cut.points.length===4 && cut.points.every(point=>!point[2])));
+  assert.equal(positioned.cuts.filter(cut=>cut.kind==='pcbrail').length,32);
+  const fRowRails=positioned.cuts.filter(cut=>{
+    const ys=cut.points.map(([,y])=>y);
+    return cut.kind==='pcbrail' && Math.min(...ys)>=4.5275 && Math.max(...ys)<=19.5525;
+  });
+  assert.equal(fRowRails.length,9);
+  const fRowLongRail=fRowRails.find(cut=>cut.points.length===29);
+  assert.ok(fRowLongRail);
+  assert.ok(fRowLongRail.points.some(([x,y,bulge])=>
+    Math.abs(x-26.8655)<1e-6 && Math.abs(y-19.0525)<1e-6 &&
+    Math.abs(bulge-Math.tan(Math.PI/8))<1e-6));
+  assert.ok(!positioned.cuts.some(cut=>cut.kind==='pcbrail' &&
+    Math.abs(Math.min(...cut.points.map(point=>point[0]))-261.488)<1e-6 &&
+    Math.abs(Math.max(...cut.points.map(point=>point[0]))-262.388)<1e-6));
   const rail=positioned.cuts.find(cut=>cut.kind==='pcbrail' &&
-    cut.points.some(([x,y])=>Math.abs(x-311.0625)<1e-6 && Math.abs(y-80.4625)<1e-6));
-  const start=rail.points.findIndex(([x,y])=>Math.abs(x-311.0625)<1e-6 && Math.abs(y-80.4625)<1e-6);
+    cut.points.some(([x,y])=>Math.abs(x-309.0625)<1e-6 && Math.abs(y-82.4625)<1e-6));
+  const start=rail.points.findIndex(([x,y])=>Math.abs(x-309.0625)<1e-6 && Math.abs(y-82.4625)<1e-6);
   const [x,y,bulge]=rail.points[start];
   const [u,v]=rail.points[(start+1)%rail.points.length];
-  assert.ok(Math.abs(bulge+Math.tan(Math.PI/8))<1e-6);
+  assert.ok(Math.abs(bulge-Math.tan(Math.PI/8))<1e-6);
   const k=(1-bulge*bulge)/(4*bulge);
   assert.ok(Math.abs((x+u)/2-(v-y)*k-311.0625)<1e-6);
   assert.ok(Math.abs((y+v)/2+(u-x)*k-82.4625)<1e-6);
-  assert.match(svg(positioned),/A2 2 0 0 0 309\.0625 82\.4625/);
+  assert.match(svg(positioned),/A2 2 0 0 1 311\.0625 80\.4625/);
   assert.equal(modelShapes(positioned)[0].holes.length,positioned.cuts.length);
   const magnet=positioned.cuts.find(cut=>cut.kind==='magnet');
   const mx=magnet.points.map(point=>point[0]),my=magnet.points.map(point=>point[1]);
@@ -115,7 +121,7 @@ test('PCB板框 generates optional square layout slots plus magnet and power pos
   assert.ok(Math.abs(Math.max(...my)-Math.min(...my)-4)<1e-6);
   assert.equal(modelShapes(positioned)[0].holes.length,positioned.cuts.length);
   for(const cad of [new DxfParser().parseSync(dxf(positioned)),readDwg(dwg(positioned))]){
-    for(const [layer,count] of [['PCBSLOT',90],['PCBRAIL',21],['MAGNET',1],['POWER',1]])
+    for(const [layer,count] of [['PCBSLOT',90],['PCBRAIL',32],['MAGNET',1],['POWER',1]])
       assert.equal(cad.entities.filter(e=>e.layer===layer).length,count);
   }
   const adaptive=make(regular,{}, {},'pcb');
@@ -515,7 +521,7 @@ test('slot styles, rotation, per-switch overrides and independent layers',()=>{
   for(const l of Object.keys(layers)){
     const g=make(sample,{}, {},l);
     assert.deepEqual(g.warnings,[]);
-    assert.equal(g.cuts.length,{plate:138,pcb:113,socket:92,foam:91,pad:537,base:1}[l]);
+    assert.equal(g.cuts.length,{plate:138,pcb:124,socket:92,foam:91,pad:537,base:1}[l]);
   }
   const pad=make(sample,{padType:'single'}, {},'pad');
   assert.equal(pad.frame,null);
