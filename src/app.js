@@ -20,7 +20,7 @@ const modelBar=$('#modelSettings');
 const presetList=$('#preset');
 const presetByRaw=new Map(Object.entries(presets).map(([id,preset])=>[preset.raw,id]));
 const presetPrefix='PlateLab-preset:', userPresets=new Map();
-const fresh=(raw=sample)=>({version:7,raw,cfg:{...defaults},edits:{},layer:'plate',
+const fresh=(raw=sample)=>({version:8,raw,cfg:{...defaults},edits:{},layer:'plate',
   areas:Object.fromEntries(Object.keys(layers).map(name=>[name,[]]))});
 let doc=fresh(), keys=[], selected=null, g, valid=true, toastTimer, areaEdgeFadeTimer, areaEdgeHideTimer;
 let areaEdgeNoticeKey='', areaEdgeNoticeAt=0;
@@ -946,6 +946,14 @@ function init() {
           !Object.keys(doc.edits).length && Object.values(doc.areas).every(list=>!list.length) &&
           Object.entries(defaults).every(([key,value])=>key==='stabProfile' || doc.cfg[key]===value)){
         doc.cfg.stabProfile=defaults.stabProfile;
+      }
+      // The reference PCB includes its top/bottom edge slots by default. Update
+      // an untouched old autosave, while preserving any deliberate configuration.
+      if(builtIn && (project.version??0)<8 && doc.cfg.pcbEarStyle==='none' &&
+          !Object.keys(doc.edits).length && Object.values(doc.areas).every(list=>!list.length) &&
+          Object.entries(defaults).every(([key,value])=>
+            key==='pcbEarStyle' ? doc.cfg[key]==='none' : doc.cfg[key]===value)){
+        doc.cfg.pcbEarStyle='gasket';
       }
       doc.layer='plate';
     }
