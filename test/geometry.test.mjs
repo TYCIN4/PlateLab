@@ -88,6 +88,15 @@ test('PCB板框 generates optional square layout slots plus magnet and power pos
   assert.deepEqual(positioned.cuts.reduce((count,cut)=>(count[cut.kind]=(count[cut.kind]??0)+1,count),{}),
     {pcbslot:90,pcbrail:21,magnet:1,power:1});
   assert.deepEqual(positioned.warnings,[]);
+  const complexSlots=positioned.cuts.filter(cut=>cut.kind==='pcbslot' && cut.points.length===40);
+  assert.equal(complexSlots.length,6);
+  assert.equal(positioned.cuts.filter(cut=>cut.kind==='pcbslot' && cut.points.length===4).length,84);
+  const topComplexSlot=complexSlots.find(cut=>
+    cut.points.some(([x,y])=>Math.abs(x-273.2)<1e-6 && Math.abs(y-40.3375)<1e-6));
+  assert.ok(topComplexSlot);
+  assert.ok(topComplexSlot.points.some(([x,y,bulge])=>
+    Math.abs(x-273.2)<1e-6 && Math.abs(y-40.3375)<1e-6 &&
+    Math.abs(bulge+Math.tan(Math.PI/8))<1e-6));
   assert.equal(positioned.cuts.filter(cut=>cut.kind==='pcbrail').length,21);
   const rail=positioned.cuts.find(cut=>cut.kind==='pcbrail' &&
     cut.points.some(([x,y])=>Math.abs(x-311.0625)<1e-6 && Math.abs(y-80.4625)<1e-6));

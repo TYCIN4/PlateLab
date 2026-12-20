@@ -321,6 +321,20 @@ export function drawing(layout,cfg,layer,areas=[]) {
   // PCB positioning openings use the same CAD axes as the underside drawings.
   cuts.push(...earResult.holes);
   const pcbCuts=layer!=='pcb' || cfg.pcbCuts;
+  const exactPcbReference=layer==='pcb' && layout.preset==='split' && layout.reference &&
+    keys.length===90 && cfg.pcbSlotSize===14 && !areaCuts.length &&
+    (!cfg.pcbMagnet || (
+      cfg.pcbMagnetW===sectionDefaults.pcb.pcbMagnetW &&
+      cfg.pcbMagnetH===sectionDefaults.pcb.pcbMagnetH &&
+      cfg.pcbMagnetR===sectionDefaults.pcb.pcbMagnetR &&
+      cfg.pcbMagnetX===sectionDefaults.pcb.pcbMagnetX &&
+      cfg.pcbMagnetY===sectionDefaults.pcb.pcbMagnetY &&
+      cfg.pcbMagnetAngle===sectionDefaults.pcb.pcbMagnetAngle
+    )) &&
+    (!(power?cfg.powerSlot:cfg.extraPower) || (
+      cfg.powerW===5 && cfg.powerH===9 && cfg.powerR===.85 &&
+      cfg.powerX===0 && cfg.powerY===0
+    ));
   const openings=Object.entries(undersideKeys[layer]??{}).map(([kind,key])=>({
     kind,key,toggle:kind==='controller' && !dwg?key+'Extra':key
   }));
@@ -388,7 +402,13 @@ export function drawing(layout,cfg,layer,areas=[]) {
       foamHole('foam',0,0,cfg.foamW,cfg.foamH,cfg.foamR,map);
     }
     if (layer==='pcb') {
-      if(cfg.pcbCuts)poly('pcbslot',box(0,0,cfg.pcbSlotSize,cfg.pcbSlotSize,0));
+      if(cfg.pcbCuts){
+        const referenceSlot=exactPcbReference && pcbReference.slots.find(slot =>
+          Math.hypot(k.cx-slot.center[0],k.cy-slot.center[1])<1e-6);
+        if(referenceSlot)cuts.push({kind:'pcbslot',id:k.id,
+          points:referenceSlot.points.map(point=>[...point])});
+        else poly('pcbslot',box(0,0,cfg.pcbSlotSize,cfg.pcbSlotSize,0));
+      }
     } else if (layer==='pad') {
       const d=k.reverse?-1:1;
       const holes=cfg;
@@ -447,21 +467,9 @@ export function drawing(layout,cfg,layer,areas=[]) {
     cuts.push(...slots);
     slotStats={count:slots.length,skipped};
   }else if(layer==='pcb' && cfg.pcbCuts && cfg.pcbRails){
-    const referenceLayout=layout.preset==='split' && layout.reference &&
-      keys.length===90 && cfg.pcbSlotSize===14 &&
+    const referenceLayout=exactPcbReference &&
       cfg.pcbSlotWidth===sectionDefaults.pcb.pcbSlotWidth &&
-      cfg.pcbSlotWeb===sectionDefaults.pcb.pcbSlotWeb && !areaCuts.length &&
-      (!cfg.pcbMagnet || (
-        cfg.pcbMagnetW===sectionDefaults.pcb.pcbMagnetW &&
-        cfg.pcbMagnetH===sectionDefaults.pcb.pcbMagnetH &&
-        cfg.pcbMagnetR===sectionDefaults.pcb.pcbMagnetR &&
-        cfg.pcbMagnetX===sectionDefaults.pcb.pcbMagnetX &&
-        cfg.pcbMagnetY===sectionDefaults.pcb.pcbMagnetY &&
-        cfg.pcbMagnetAngle===sectionDefaults.pcb.pcbMagnetAngle
-      )) &&
-      (!(power?cfg.powerSlot:cfg.extraPower) || (
-        cfg.powerW===5 && cfg.powerH===9 && cfg.powerR===.85 && cfg.powerX===0 && cfg.powerY===0
-      ));
+      cfg.pcbSlotWeb===sectionDefaults.pcb.pcbSlotWeb;
     if(referenceLayout){
       const slots=pcbReference.rails.map((points,index)=>({
         kind:'pcbrail',id:-300000-index,points:points.map(point=>[...point])
