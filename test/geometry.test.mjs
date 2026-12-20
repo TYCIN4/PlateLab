@@ -89,6 +89,13 @@ test('PCB板框 generates optional square layout slots plus magnet and power pos
     {pcbslot:90,pcbrail:18,magnet:1,power:1});
   assert.deepEqual(positioned.warnings,[]);
   assert.equal(positioned.cuts.filter(cut=>cut.kind==='pcbrail').length,18);
+  const rail=positioned.cuts.find(cut=>cut.kind==='pcbrail');
+  const [[x,y,bulge],[u,v]]=rail.points;
+  assert.ok(Math.abs(bulge+Math.tan(Math.PI/8))<1e-6);
+  const k=(1-bulge*bulge)/(4*bulge);
+  assert.ok(Math.abs((x+u)/2-(v-y)*k-311.0625)<1e-6);
+  assert.ok(Math.abs((y+v)/2+(u-x)*k-82.4625)<1e-6);
+  assert.match(svg(positioned),/A2 2 0 0 0 309\.0625 82\.4625/);
   assert.equal(modelShapes(positioned)[0].holes.length,positioned.cuts.length);
   const magnet=positioned.cuts.find(cut=>cut.kind==='magnet');
   const mx=magnet.points.map(point=>point[0]),my=magnet.points.map(point=>point[1]);
