@@ -93,7 +93,7 @@ textarea{display:block;resize:vertical;border:1px solid #dce3e8;outline:none;wid
 .row{justify-content:space-between;color:#43505d;min-height:25px;font-size:13px}
 .field{width:65%;min-width:0;justify-content:flex-end;color:var(--ink)}
 .field:has(>.toggle){width:auto}
-#mergeInfo,#slotInfo,#contactInfo{font-size:12px;color:var(--teal);text-align:right;font-variant-numeric:tabular-nums}
+#mergeInfo,#slotInfo,#pcbSlotInfo,#contactInfo{font-size:12px;color:var(--teal);text-align:right;font-variant-numeric:tabular-nums}
 #contactInfo.error{color:#cf4638}
 #areaEdgeInfo{display:block;font-size:12px;color:var(--teal);text-align:right;font-variant-numeric:tabular-nums;opacity:1;max-height:80px;overflow:hidden;transform:translateY(0);transition:opacity .55s ease,max-height .55s ease,transform .55s ease}
 #areaEdgeInfo.error{color:#cf4638}

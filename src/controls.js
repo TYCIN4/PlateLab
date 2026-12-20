@@ -62,7 +62,7 @@ export const limits={
   earCount:[1,8,1],earSpacing:[0,1000,.1],earDepth:[3.8,20,.1],earWidth:[3,60,.1],earHeight:[1,30,.1],
   pcbEarCount:[1,8,1],pcbEarSpacing:[0,1000,.1],pcbEarDepth:[3.8,20,.1],
   pcbEarWidth:[3,60,.1],pcbEarHeight:[1,30,.1],
-  pcbSlotSize:[4,30,.1]
+  pcbSlotSize:[4,30,.1],pcbSlotWidth:[.4,3,.1],pcbSlotWeb:[.1,6,.1]
 };
 export const options={
   origin:{tl:'板框左上角',tr:'板框右上角',center:'板框中心',bl:'板框左下角',br:'板框右下角',custom:'自定义坐标'},
@@ -232,8 +232,14 @@ export function controls(c,layer,closed,g) {
         '生成方便 PCB layout 定位的方形轴槽、磁吸口和开关键槽；关闭后只保留外形层')+
       (c.pcbCuts?
         numberRow(c,'pcbSlotSize','方形轴槽边长','每个轴位生成一个无圆角的简单方形定位槽，单位 mm')+
+        row('PCB 联排槽',toggle('pcbRails',c.pcbRails,'PCB 联排槽'),
+          '按配列在相邻轴槽之间生成连续细槽，并自动避让方形轴槽、磁吸口和开关键槽')+
+        (c.pcbRails?
+          numberRow(c,'pcbSlotWidth','联排槽宽','PCB 联排槽的槽宽，单位 mm')+
+          numberRow(c,'pcbSlotWeb','联排槽留筋','联排槽与轴槽、相邻槽及板框之间的最小材料宽度，单位 mm')+
+          '<output id="pcbSlotInfo" aria-live="polite"></output>':'')+
         openingControls(c,g.openings)+powerFields:'')+
-      '<p class="profile-note">开槽分别位于 PCBSLOT、MAGNET、POWER 图层，方便导入 PCB 软件作定位。</p>',
+      '<p class="profile-note">开槽分别位于 PCBSLOT、PCBRAIL、MAGNET、POWER 图层，方便导入 PCB 软件作定位。</p>',
       closed)+
       section('pcbEars','ears','安装耳朵',earControls(c,'pcbEar'),closed);
   } else if (layer==='socket') {

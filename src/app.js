@@ -262,6 +262,11 @@ function renderMergeInfo() {
     const mode=doc.cfg.slotMode==='dwg'?'自动联排':'已生成';
     slots.textContent=`${mode} ${count} 条 · 跳过 ${skipped} 处`;
   }
+  const pcbSlots=$('#pcbSlotInfo');
+  if(pcbSlots){
+    const {count=0,skipped=0}=g.slotStats??{};
+    pcbSlots.textContent=`联排槽 ${count} 条 · 跳过 ${skipped} 处`;
+  }
   const areaEdge=$('#areaEdgeInfo');
   if(areaEdge){
     const {opened=0,blocked=0}=g.areaEdgeStats??{};

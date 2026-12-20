@@ -760,18 +760,23 @@ try {
     assert.equal(await loc('#settings > section:first-child h2').textContent(),'板框设置');
     if(layer==='pcb')assert.equal(await loc('#settings [data-section=pcb] h2').textContent(),'PCB板框');
     await checkResetLabels();
-    assert.equal(await count('#art .cut'),{plate:138,foam:91,pad:537,pcb:92,socket:92,base:1}[layer]);
+    assert.equal(await count('#art .cut'),{plate:138,foam:91,pad:537,pcb:110,socket:92,base:1}[layer]);
     assert.ok(await loc('#warnings').isHidden());
     if(layer==='socket')await checkController(layer,294.5,-51.5);
     else if(layer==='base')assert.equal(await count('.controller.cut'),0);
     else if(layer==='pcb'){
       assert.equal(await loc('[data-toggle=pcbCuts]').getAttribute('aria-checked'),'true');
       assert.equal(await loc('[data-cfg=pcbSlotSize]').inputValue(),'14');
+      assert.equal(await loc('[data-toggle=pcbRails]').getAttribute('aria-checked'),'true');
+      assert.equal(await loc('[data-cfg=pcbSlotWidth]').inputValue(),'1');
+      assert.equal(await loc('[data-cfg=pcbSlotWeb]').inputValue(),'0.7');
+      assert.equal(await count('.cut.pcbrail'),18);
+      assert.match(await loc('#pcbSlotInfo').textContent(),/联排槽 18 条/);
       assert.equal(await loc('[data-cfg=pcbEarStyle]').inputValue(),'none');
       assert.equal(await loc('[data-cfg=pcbMagnetW]').inputValue(),'18');
       assert.equal(await loc('[data-cfg=pcbMagnetH]').inputValue(),'4');
       assert.match(await loc('#size').textContent(),/347\.6625 × 119\.0625 mm/);
-      assert.match(await loc('#legend').textContent(),/板框.*方形轴槽.*磁吸接口.*开关键槽/);
+      assert.match(await loc('#legend').textContent(),/板框.*方形轴槽.*磁吸接口.*联排槽.*开关键槽/);
       assert.doesNotMatch(await loc('#legend').textContent(),/undefined/);
       const plainPcb=await loc('.frame').getAttribute('d');
       await shot('ears-pcb-none');
@@ -795,11 +800,21 @@ try {
       assert.equal(await loc('[data-cfg=pcbEarHeight]').inputValue(),'3');
       await loc('[data-cfg=pcbEarStyle]').selectOption('none');
       await p.waitForFunction(before=>document.querySelector('.frame').getAttribute('d')===before,plainPcb);
+      await click('[data-toggle=pcbRails]');
+      assert.equal(await count('#art .cut'),92);
+      await click('[data-toggle=pcbRails]');
+      assert.equal(await count('#art .cut'),110);
+      await change('pcbSlotWidth',1.2);
+      assert.notEqual(await count('.cut.pcbrail'),18);
+      assert.doesNotMatch(await loc('#pcbSlotInfo').textContent(),/联排槽 18 条/);
+      await reset('pcb');
+      assert.equal(await loc('[data-cfg=pcbSlotWidth]').inputValue(),'1');
+      assert.equal(await count('.cut.pcbrail'),18);
       await click('[data-toggle=pcbCuts]');
       assert.equal(await count('#art .cut'),0);
       assert.doesNotMatch(await loc('#legend').textContent(),/方形轴槽/);
       await click('[data-toggle=pcbCuts]');
-      assert.equal(await count('#art .cut'),92);
+      assert.equal(await count('#art .cut'),110);
     }
     else {
       assert.equal(await count('[data-pick=controller],.cut.controller'),0);
@@ -913,8 +928,9 @@ try {
   for(const name of Object.keys(files).filter(f=>f.endsWith('dxf'))) {
     const entities=new DxfParser().parseSync(new TextDecoder().decode(files[name])).entities;
     if(name.toLowerCase().includes('pcb')){
-      assert.equal(entities.length,93);
+      assert.equal(entities.length,111);
       assert.equal(entities.filter(e=>e.layer==='PCBSLOT').length,90);
+      assert.equal(entities.filter(e=>e.layer==='PCBRAIL').length,18);
       assert.equal(entities.filter(e=>e.layer==='MAGNET').length,1);
       assert.equal(entities.filter(e=>e.layer==='POWER').length,1);
     } else assert.deepEqual([entities[0].vertices[0].x,entities[0].vertices[0].y],[-8,20]);
@@ -929,7 +945,7 @@ try {
   assert.equal(bundle.name,'测试整套.zip');
   const bundleFiles=unzipSync(bundle.data);
   assert.equal(Object.keys(bundleFiles).length,24);
-  for(const [layer,n] of Object.entries({定位板:139,轴座棉:93,填充棉:92,轴下垫:538,PCB板框:93,底棉:2})) {
+  for(const [layer,n] of Object.entries({定位板:139,轴座棉:93,填充棉:92,轴下垫:538,PCB板框:111,底棉:2})) {
     const drawing=readDwg(bundleFiles[`测试整套-${layer}.dwg`]);
     assert.equal(drawing.entities.length,n);
     assert.equal(drawing.entities.filter(e=>e.layer==='CONTACT').length,layer==='轴下垫'?4:0);

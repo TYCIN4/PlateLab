@@ -162,7 +162,9 @@ export function preview({select,place,position:pick,model}) {
     if(g.cuts.some(c=>c.kind==='contact'))legends.push('<span><i class="contact"></i>旋风轴触点</span>');
     if(g.areas.length)legends.push('<span><i class="custom"></i>自定义槽</span>');
     if(stabs) legends.push('<span><i class="stab"></i>卫星轴</span>');
-    const slots=g.cuts.some(c=>c.kind==='slot'),power=g.cuts.some(c=>c.kind==='power');
+    const slots=g.cuts.some(c=>c.kind==='slot'),pcbRails=g.cuts.some(c=>c.kind==='pcbrail');
+    const power=g.cuts.some(c=>c.kind==='power');
+    if(pcbRails)legends.push('<span><i class="slot"></i>联排槽</span>');
     if(slots||power)legends.push(`<span><i class="slot"></i>${power?(slots?'开槽':'开关键槽'):'弹性槽'}</span>`);
     $('#legend').innerHTML=legends.join('');
     coordDisplay();

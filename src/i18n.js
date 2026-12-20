@@ -157,8 +157,16 @@ const en={
   '生成方便 PCB layout 定位的方形轴槽、磁吸口和开关键槽；关闭后只保留外形层':
     'Generate square switch slots, magnet port and power slot for PCB layout positioning. Turn off to keep only the outline.',
   '方形轴槽边长':'Square slot side length',
-  '开槽分别位于 PCBSLOT、MAGNET、POWER 图层，方便导入 PCB 软件作定位。':
-    'Cutouts are placed on PCBSLOT, MAGNET and POWER layers for PCB layout positioning.',
+  'PCB 联排槽':'PCB linked rails',
+  '按配列在相邻轴槽之间生成连续细槽，并自动避让方形轴槽、磁吸口和开关键槽':
+    'Generate continuous narrow rails between adjacent switch slots while avoiding square slots, the magnet port and power cutout.',
+  '联排槽宽':'Linked rail width',
+  'PCB 联排槽的槽宽，单位 mm':'Width of each PCB linked rail, in mm',
+  '联排槽留筋':'Linked rail minimum web',
+  '联排槽与轴槽、相邻槽及板框之间的最小材料宽度，单位 mm':
+    'Minimum material between a linked rail and switch slots, adjacent rails or board edge, in mm',
+  '开槽分别位于 PCBSLOT、PCBRAIL、MAGNET、POWER 图层，方便导入 PCB 软件作定位。':
+    'Cutouts are placed on PCBSLOT, PCBRAIL, MAGNET and POWER layers for PCB layout positioning.',
   '方形轴槽':'Square switch slots',
   '磁吸接口':'Magnet port',
   '磁吸接口避让':'Magnet port clearance',
@@ -290,6 +298,7 @@ const patterns=[
   [/^(\d+) 个自定义槽$/,'$1 custom cutouts'],
   [/^解析成功 · (\d+) 键$/,'Valid · $1 keys'],
   [/^自动联排 (\d+) 条 · 跳过 (\d+) 处$/,'Auto rails: $1 · skipped: $2'],
+  [/^联排槽 (\d+) 条 · 跳过 (\d+) 处$/,'Linked rails: $1 · skipped: $2'],
   [/^(\d+) 孔 → (\d+) 孔 · 相切弧 R([\d.]+) mm$/,'$1 holes → $2 holes · tangent radius R$3 mm'],
   [/^最薄处 ([\d.]+) mm · 合并 (\d+) 组 · 相切圆弧$/,'Minimum web $1 mm · merged $2 groups · tangent arcs'],
   [/^已消除 (\d+) 处薄壁$/,'Removed $1 thin walls'],

@@ -1,4 +1,5 @@
 import reference from './reference.json' with {type:'json'};
+import pcbReference from './pcb-reference.json' with {type:'json'};
 import { mergeContacts } from './contacts.js';
 import { presets,presetFor,powerKey,rotaryKey } from './layout.js';
 import { joinSocketOpenings,mergeThinWalls } from './foam.js';
@@ -60,7 +61,7 @@ export const sectionDefaults = {
     rotaryContacts:true,contactD:1.9,contactWall:1,contactPitch:6.8,contactY1:1.5,contactY2:4
   },
   pcb:{
-    pcbCuts:true,pcbSlotSize:14,
+    pcbCuts:true,pcbSlotSize:14,pcbRails:true,pcbSlotWidth:1,pcbSlotWeb:.7,
     pcbMagnet:true,pcbMagnetW:18,pcbMagnetH:4,pcbMagnetR:2,pcbMagnetX:173.83,pcbMagnetY:-20,pcbMagnetAngle:0
   },
   socket:{
@@ -445,6 +446,37 @@ export function drawing(layout,cfg,layer,areas=[]) {
     const {slots,skipped}=adaptiveSlots(layout,cfg,cuts,frame,{inside,box,outline,intersects,stock,notchX});
     cuts.push(...slots);
     slotStats={count:slots.length,skipped};
+  }else if(layer==='pcb' && cfg.pcbCuts && cfg.pcbRails){
+    const referenceLayout=layout.preset==='split' && layout.reference &&
+      keys.length===90 && cfg.pcbSlotSize===14 &&
+      cfg.pcbSlotWidth===sectionDefaults.pcb.pcbSlotWidth &&
+      cfg.pcbSlotWeb===sectionDefaults.pcb.pcbSlotWeb && !areaCuts.length &&
+      (!cfg.pcbMagnet || (
+        cfg.pcbMagnetW===sectionDefaults.pcb.pcbMagnetW &&
+        cfg.pcbMagnetH===sectionDefaults.pcb.pcbMagnetH &&
+        cfg.pcbMagnetR===sectionDefaults.pcb.pcbMagnetR &&
+        cfg.pcbMagnetX===sectionDefaults.pcb.pcbMagnetX &&
+        cfg.pcbMagnetY===sectionDefaults.pcb.pcbMagnetY &&
+        cfg.pcbMagnetAngle===sectionDefaults.pcb.pcbMagnetAngle
+      )) &&
+      (!(power?cfg.powerSlot:cfg.extraPower) || (
+        cfg.powerW===5 && cfg.powerH===9 && cfg.powerR===.85 && cfg.powerX===0 && cfg.powerY===0
+      ));
+    if(referenceLayout){
+      const slots=pcbReference.rails.map((points,index)=>({
+        kind:'pcbrail',id:-300000-index,points:points.map(point=>[...point])
+      }));
+      cuts.push(...slots);
+      slotStats={count:slots.length,skipped:0};
+    }else{
+      const railConfig={...cfg,flex:true,slotMode:'dwg',slot:cfg.pcbSlotWidth,slotWeb:cfg.pcbSlotWeb};
+      const railLayout={...layout,keys:keys.map(key=>({...key,flex:key.open}))};
+      const {slots,skipped}=adaptiveSlots(railLayout,railConfig,cuts,frame,{
+        inside,box,outline,intersects,stock:frame,notchX
+      });
+      cuts.push(...slots.map(cut=>({...cut,kind:'pcbrail'})));
+      slotStats={count:slots.length,skipped};
+    }
   }
   // Keep the original neighbours during slot planning, even if the corner
   // removed their switches. The frame, not a missing key, limits the rail.
